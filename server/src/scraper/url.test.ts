@@ -34,6 +34,13 @@ test('different spellings count as the same product', () => {
   );
 });
 
+test('Galaxus links match in all languages', () => {
+  assert.equal(
+    canonicalUrl('https://www.galaxus.ch/de/s1/product/logitech-maus-123'),
+    canonicalUrl('https://www.galaxus.ch/en/s1/product/logitech-mouse-123'),
+  );
+});
+
 test('shop name comes from the domain', () => {
   assert.equal(shopName('https://www.galaxus.ch/x'), 'Galaxus');
   assert.equal(shopName('https://en.zalando.ch/x'), 'Zalando');

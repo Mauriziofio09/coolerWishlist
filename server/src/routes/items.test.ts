@@ -1,13 +1,28 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 import { createApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
 import { openDb } from '../db.ts';
+import { ScrapeError, type Scrape } from '../scraper/index.ts';
 
 const db = openDb(':memory:');
-const config = loadConfig({ APP_PASSWORD: 'pw', SESSION_SECRET: 'x'.repeat(32) });
-const server = createApp(config, db).listen(0);
+const config = loadConfig({
+  APP_PASSWORD: 'pw',
+  SESSION_SECRET: 'x'.repeat(32),
+  DATA_DIR: mkdtempSync(path.join(tmpdir(), 'wishlist-')),
+});
+
+const JPEG = Buffer.from('\xff\xd8\xff\xe0 not really a photo', 'latin1');
+let scrape: Scrape;
+const web = {
+  scrape: (url: string) => scrape(url),
+  download: async (url: string) => ({ body: JPEG, url }),
+};
+const server = createApp(config, db, web).listen(0);
 await new Promise((resolve) => server.once('listening', resolve));
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 let cookie = '';
@@ -93,4 +108,69 @@ test('a price in another currency is not compared', async () => {
   db.exec("UPDATE price_checks SET checked_at = '2026-01-01T00:00:00.000Z'");
   const { json } = await api('PUT', `/items/${id}`, { ...lamp, price: '90', currency: 'EUR' });
   assert.equal(json.firstPrice, 9000);
+});
+
+const found = {
+  title: 'Lamp',
+  imageUrl: 'https://img.example/lamp.jpg',
+  price: 12990,
+  currency: 'CHF',
+  inStock: true,
+};
+
+test('a link with complete details is added right away, with its own copy of the image', async () => {
+  scrape = async (url) => ({ ...found, inStock: false, url });
+  const { status, json } = await api('POST', '/items/from-link', { url: lamp.url });
+  assert.equal(status, 201);
+  assert.equal(json.item.currentPrice, 12990);
+  assert.equal(json.item.status, 'out_of_stock');
+  assert.deepEqual(checks(), [{ price: 12990, status: 'out_of_stock' }]);
+
+  const image = `${base}/images/${json.item.imagePath}`;
+  const res = await fetch(image, { headers: { cookie } });
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), JPEG);
+  assert.equal((await fetch(image)).status, 401);
+});
+
+test('missing details come back as a draft for the form, and nothing is saved', async () => {
+  scrape = async (url) => ({ ...found, price: null, imageUrl: null, url });
+  const { status, json } = await api('POST', '/items/from-link', { url: lamp.url });
+  assert.equal(status, 200);
+  assert.equal(json.draft.title, 'Lamp');
+  assert.deepEqual(Object.keys(json.fields), ['price', 'image']);
+  assert.equal((await api('GET', '/items')).json.length, 0);
+});
+
+test('a shop that refuses still gives a draft, with the reason', async () => {
+  scrape = async () => {
+    throw new ScrapeError('The shop refused the request (error 403).');
+  };
+  const { status, json } = await api('POST', '/items/from-link', { url: lamp.url });
+  assert.equal(status, 200);
+  assert.match(json.message, /refused/);
+  assert.equal(json.draft.shop, 'Galaxus');
+});
+
+test('finds a duplicate behind a short link', async () => {
+  await api('POST', '/items', lamp);
+  scrape = async () => ({ ...found, url: lamp.url });
+  const { status } = await api('POST', '/items/from-link', { url: 'https://digi.example/abc' });
+  assert.equal(status, 409);
+});
+
+test('only accepts real images, and only its own file names', async () => {
+  const upload = (body: Buffer) =>
+    fetch(`${base}/images`, {
+      method: 'POST',
+      headers: { cookie, 'Content-Type': 'image/png' },
+      body: new Uint8Array(body),
+    });
+  assert.equal((await upload(Buffer.from('<svg onload="alert(1)"/>'))).status, 400);
+  const { imagePath } = (await (await upload(JPEG)).json()) as { imagePath: string };
+
+  const good = await api('POST', '/items', { ...lamp, imagePath });
+  assert.equal(good.json.imagePath, imagePath);
+  const bad = await api('PUT', `/items/${good.json.id}`, { ...lamp, imagePath: '../wishlist.db' });
+  assert.equal(bad.json.imagePath, null);
 });

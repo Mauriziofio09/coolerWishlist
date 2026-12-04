@@ -8,6 +8,9 @@ export interface ItemInput {
   currency: string;
   price: number | null;
   note: string | null;
+  imagePath: string | null;
+  /** Only used when adding. Later, the price checks keep it up to date. */
+  inStock: boolean | null;
 }
 
 export interface Item {
@@ -71,17 +74,42 @@ export function createItems(db: Db) {
     }
   }
 
-  const create = db.transaction((input: ItemInput): Item => {
+  /** `source` tells whether the price was typed or read from the page. */
+  const create = db.transaction((input: ItemInput, source: 'manual' | 'page'): Item => {
     const now = new Date().toISOString();
+    const status = input.inStock === false ? 'out_of_stock' : 'ok';
     const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO items
-           (url, canonical_url, title, shop, currency, current_price, note, created_at, updated_at)
-         VALUES (@url, @canonicalUrl, @title, @shop, @currency, @price, @note, @now, @now)`,
+           (url, canonical_url, title, shop, currency, current_price, note, image_path, status,
+            last_checked_at, created_at, updated_at)
+         VALUES (@url, @canonicalUrl, @title, @shop, @currency, @price, @note, @imagePath, @status,
+            @checkedAt, @now, @now)`,
       )
-      .run({ ...input, canonicalUrl: canonicalUrl(input.url), now });
+      .run({
+        ...input,
+        inStock: null, // not a column
+        canonicalUrl: canonicalUrl(input.url),
+        status,
+        checkedAt: source === 'page' ? now : null,
+        now,
+      });
     const id = Number(lastInsertRowid);
-    if (input.price !== null) recordManualPrice(id, input.price, input.currency, now);
+    if (source === 'page') {
+      db.prepare(
+        `INSERT INTO price_checks (item_id, price, currency, in_stock, status, checked_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(
+        id,
+        input.price,
+        input.currency,
+        input.inStock === null ? null : Number(input.inStock),
+        status,
+        now,
+      );
+    } else if (input.price !== null) {
+      recordManualPrice(id, input.price, input.currency, now);
+    }
     return get(id)!;
   });
 
@@ -89,9 +117,9 @@ export function createItems(db: Db) {
     const now = new Date().toISOString();
     db.prepare(
       `UPDATE items SET url = @url, canonical_url = @canonicalUrl, title = @title, shop = @shop,
-         currency = @currency, current_price = @price, note = @note, updated_at = @now
+         currency = @currency, current_price = @price, note = @note, image_path = @imagePath, updated_at = @now
        WHERE id = @id`,
-    ).run({ ...input, canonicalUrl: canonicalUrl(input.url), now, id: before.id });
+    ).run({ ...input, inStock: null, canonicalUrl: canonicalUrl(input.url), now, id: before.id });
     const changed = input.price !== before.currentPrice || input.currency !== before.currency;
     if (changed && input.price !== null) {
       recordManualPrice(before.id, input.price, input.currency, now);

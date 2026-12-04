@@ -18,6 +18,14 @@ export interface Item {
   createdAt: string;
 }
 
+/** What to show in the form. */
+export interface Draft {
+  draft: Partial<Item> & { inStock?: boolean | null };
+  /** Problems by field name. */
+  fields?: Record<string, string>;
+  message?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class Items {
   private readonly http = inject(HttpClient);
@@ -30,6 +38,17 @@ export class Items {
       ? this.http.put<Item>(`/api/items/${id}`, form)
       : this.http.post<Item>('/api/items', form);
     return request.pipe(tap(() => this.list.reload()));
+  }
+
+  /** Adds the item if the page has all details. Otherwise returns a draft to complete. */
+  addFromLink(url: string) {
+    return this.http
+      .post<{ item: Item } | Draft>('/api/items/from-link', { url })
+      .pipe(tap((result) => 'item' in result && this.list.reload()));
+  }
+
+  uploadImage(file: File) {
+    return this.http.post<{ imagePath: string }>('/api/images', file);
   }
 
   remove(id: number) {

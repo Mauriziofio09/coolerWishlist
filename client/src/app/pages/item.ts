@@ -22,9 +22,11 @@ import { Item, Items } from '../core/items';
 
     @if (item(); as item) {
       <main>
-        <app-item-image />
+        <app-item-image [path]="item.imagePath" />
         <div>
-          <p class="muted">{{ item.shop }}</p>
+          <p class="muted">
+            {{ item.shop }}{{ item.status === 'out_of_stock' ? ' · Out of stock' : '' }}
+          </p>
           <h1>{{ item.title }}</h1>
           <app-item-price [item]="item" />
           @if (item.note) {
@@ -41,7 +43,11 @@ import { Item, Items } from '../core/items';
       </main>
 
       @if (editing()) {
-        <app-item-form [item]="item" (saved)="loaded.set($event)" (closed)="editing.set(false)" />
+        <app-item-form
+          [draft]="{ draft: item }"
+          (saved)="loaded.set($event)"
+          (closed)="editing.set(false)"
+        />
       }
     } @else if (loaded.error()) {
       <p class="error" role="alert">{{ errorMessage(loaded.error()) }}</p>

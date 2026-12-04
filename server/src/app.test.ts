@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import type { Server } from 'node:http';
 import { createApp } from './app.ts';
@@ -7,6 +10,7 @@ import { loadConfig } from './config.ts';
 import { openDb } from './db.ts';
 
 const config = loadConfig({
+  DATA_DIR: mkdtempSync(path.join(tmpdir(), 'wishlist-')),
   APP_PASSWORD: 'correct horse',
   SESSION_SECRET: 'x'.repeat(32),
 });

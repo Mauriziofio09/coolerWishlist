@@ -1,20 +1,37 @@
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
 
-/** A neutral placeholder until products have images. */
+/** The product image, or a neutral placeholder. */
 @Component({
   selector: 'app-item-image',
   template: `
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />
-    </svg>
+    @if (path(); as path) {
+      <img [src]="'/api/images/' + path" alt="" loading="lazy" decoding="async" />
+    } @else {
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />
+      </svg>
+    }
   `,
   styles: `
     :host {
       display: grid;
       place-items: center;
+      overflow: hidden;
       aspect-ratio: 1;
       border-radius: var(--radius);
       background: var(--fill);
+
+      /* Product photos have white backgrounds, also in dark mode. */
+      &:has(img) {
+        background: #fff;
+      }
+    }
+
+    img {
+      width: 100%;
+      height: 100%;
+      padding: 8%;
+      object-fit: contain;
     }
 
     svg {
@@ -26,4 +43,6 @@ import { Component } from '@angular/core';
     }
   `,
 })
-export class ItemImage {}
+export class ItemImage {
+  readonly path = input.required<string | null | undefined>();
+}

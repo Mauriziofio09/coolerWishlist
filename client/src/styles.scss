@@ -135,7 +135,8 @@ button,
   }
 }
 
-a.button {
+a.button,
+label.button {
   display: inline-flex;
   align-items: center;
 }
@@ -166,6 +167,11 @@ dialog {
 // The page behind an open dialog doesn't scroll.
 html:has(dialog[open]) {
   overflow: hidden;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 0.9rem;
 }
 
 .error {

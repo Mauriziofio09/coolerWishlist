@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   viewChild,
@@ -13,16 +14,41 @@ import {
 import { RouterLink } from '@angular/router';
 import { formatAmount } from '../core/format';
 import { errorMessage } from '../core/http';
-import { Item, Items } from '../core/items';
+import { Draft, Item, Items } from '../core/items';
+import { ItemImage } from './item-image';
 
 /** Adds an item, or edits it if it has an id. Opens as a dialog. */
 @Component({
   selector: 'app-item-form',
-  imports: [RouterLink],
+  imports: [RouterLink, ItemImage],
   template: `
     <dialog #dialog aria-labelledby="form-title" (close)="closed.emit()">
       <form novalidate (submit)="submit($event)">
         <h2 id="form-title">{{ item().id ? 'Edit item' : 'Add item' }}</h2>
+
+        @if (draft().message && !error()) {
+          <p class="muted">{{ draft().message }}</p>
+        }
+
+        <div class="image">
+          <app-item-image [path]="imagePath()" />
+          <div>
+            <label for="image" class="button secondary">
+              {{ uploading() ? 'Uploading…' : imagePath() ? 'Change image' : 'Choose image' }}
+            </label>
+            <input
+              #file
+              id="image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+              aria-describedby="image-error"
+              (change)="upload(file)"
+            />
+            <p id="image-error" class="error" role="status">{{ fields()['image'] }}</p>
+          </div>
+        </div>
+        <input type="hidden" name="imagePath" [value]="imagePath() ?? ''" />
+        <input type="hidden" name="inStock" [value]="draft().draft.inStock ?? ''" />
 
         <label for="title">Title</label>
         <input
@@ -93,7 +119,7 @@ import { Item, Items } from '../core/items';
 
         <div class="actions">
           <button type="button" class="secondary" (click)="dialog.close()">Cancel</button>
-          <button [disabled]="busy()">Save</button>
+          <button [disabled]="busy() || uploading()">Save</button>
         </div>
       </form>
     </dialog>
@@ -112,6 +138,34 @@ import { Item, Items } from '../core/items';
 
       span {
         font-weight: 400;
+      }
+    }
+
+    .image {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      align-items: center;
+      gap: 16px;
+      margin-top: 8px;
+
+      label {
+        margin: 0;
+        font-size: 1rem;
+      }
+
+      /* The label is the button. The input stays reachable by keyboard. */
+      input {
+        position: absolute;
+        width: 1px;
+        min-height: 0;
+        height: 1px;
+        padding: 0;
+        opacity: 0;
+      }
+
+      label:has(+ input:focus-visible) {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
       }
     }
 
@@ -145,13 +199,16 @@ export class ItemForm {
   private readonly items = inject(Items);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
-  readonly item = input.required<Partial<Item>>();
+  readonly draft = input.required<Draft>();
   readonly saved = output<Item>();
   readonly closed = output();
 
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected readonly fields = signal<Record<string, string>>({});
+  protected readonly fields = linkedSignal(() => this.draft().fields ?? {});
+  protected readonly item = computed(() => this.draft().draft);
+  protected readonly imagePath = linkedSignal(() => this.item().imagePath);
+  protected readonly uploading = signal(false);
   protected readonly duplicateId = signal<number | null>(null);
 
   protected readonly price = computed(() => {
@@ -164,6 +221,24 @@ export class ItemForm {
 
   constructor() {
     afterNextRender(() => this.dialog().nativeElement.showModal());
+  }
+
+  protected upload(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    if (!file) return;
+    const setError = (image: string) => this.fields.update((fields) => ({ ...fields, image }));
+    setError('');
+    this.uploading.set(true);
+    this.items.uploadImage(file).subscribe({
+      next: ({ imagePath }) => {
+        this.uploading.set(false);
+        this.imagePath.set(imagePath);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.uploading.set(false);
+        setError(error.status === 413 ? 'The image is larger than 10 MB.' : errorMessage(error));
+      },
+    });
   }
 
   protected submit(event: SubmitEvent) {

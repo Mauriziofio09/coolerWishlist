@@ -9,6 +9,7 @@ export interface Config {
   password: string;
   sessionSecret: string;
   cookieSecure: boolean;
+  playwright: boolean;
 }
 
 export function loadConfig(env = process.env): Config {
@@ -25,5 +26,6 @@ export function loadConfig(env = process.env): Config {
     password,
     sessionSecret,
     cookieSecure: env.COOKIE_SECURE !== 'false',
+    playwright: env.PLAYWRIGHT === 'true',
   };
 }

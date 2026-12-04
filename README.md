@@ -14,6 +14,37 @@ Copy `.env.example` to `.env` and fill it in.
 | `SESSION_SECRET` | yes | Signs the login cookie. Generate with `openssl rand -hex 32`. |
 | `COOKIE_SECURE` | no | `true` (default) needs HTTPS. Use `false` for `http://localhost`. |
 | `HOST_PORT` | no | Docker only: port on the server for the reverse proxy. Default `3090`. |
+| `PLAYWRIGHT` | no | `true` also tries a headless browser, see [Shops](#shops). Default `false`. |
+
+## Shops
+
+Paste a link and the app reads title, image, price and stock from the page. Tested with plain
+requests in December 2026, from a home connection in Switzerland:
+
+| Shop | Works | |
+| --- | --- | --- |
+| Apple (CH) | yes | Doesn't say if something is in stock. |
+| Brack | yes | |
+| Amazon.de | yes | Prices in EUR. No price if Amazon itself shows no main offer. |
+| Galaxus, Digitec | no | Refuse the request (error 403). |
+| Interdiscount | no | Refuses the request (error 403). |
+| Zalando | no | Refuses the request (error 403). |
+
+Items from shops that refuse can still be added by hand. Other shops often work too, if their pages
+contain schema.org or Open Graph data. Shops may treat a server differently than a home connection,
+so check a link from where the app runs:
+
+```sh
+docker compose exec app npm run --silent scrape -- "https://..."   # on the server
+cd server && npm run --silent scrape -- "https://..."              # local
+```
+
+`PLAYWRIGHT=true` adds a headless browser for pages that need JavaScript. It doesn't disguise itself
+or solve captchas, so it may well be refused too. With Docker, rebuild after changing it. Locally,
+run `npx playwright-core install --only-shell chromium` in `server/` once.
+
+To support another shop, add a file in `server/src/scraper/shops/`, list it in `index.ts` there, and
+save a page in `scraper/fixtures/` for a test.
 
 ## Run locally
 
@@ -61,6 +92,8 @@ location / {
     proxy_pass http://127.0.0.1:3090;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    client_max_body_size 10m;  # image uploads
+    proxy_read_timeout 120s;   # slow shops
 }
 ```
 
@@ -71,7 +104,7 @@ a shared Docker network and point the proxy to `app:3090` instead.
 
 To update: `git pull && docker compose up -d --build`. Database migrations run on startup.
 
-## Back up the database
+## Back up
 
 Don't copy `wishlist.db` directly while the app is running, because recent changes may still be in
 a separate file. This makes a safe copy and prints its path:
@@ -79,6 +112,7 @@ a separate file. This makes a safe copy and prints its path:
 ```sh
 docker compose exec app npm run --silent backup
 docker compose cp app:/data/backups ./backups
+docker compose cp app:/data/images ./images
 ```
 
 To restore a copy:

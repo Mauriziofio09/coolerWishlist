@@ -16,6 +16,10 @@ ENV NODE_ENV=production DATA_DIR=/data
 WORKDIR /app/server
 COPY --from=server /app/server ./
 COPY --from=client /app/client/dist/client/browser /app/client/dist/client/browser
+# Only with PLAYWRIGHT=true: headless Chromium, several hundred MB.
+ARG PLAYWRIGHT=false
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN if [ "$PLAYWRIGHT" = "true" ]; then npx playwright-core install --with-deps --only-shell chromium; fi
 RUN mkdir /data && chown node:node /data
 USER node
 VOLUME /data

@@ -24,6 +24,10 @@ export function cleanUrl(text: string): string | null {
 export function canonicalUrl(cleanedUrl: string): string {
   const url = new URL(cleanedUrl);
   url.searchParams.sort();
+  // Galaxus and Digitec translate the rest of the path.
+  if (/(^|\.)(galaxus|digitec)\.ch$/.test(url.hostname)) {
+    url.pathname = url.pathname.replace(/^.*\/product\/(?:.*-)?(\d+)$/, '/product/$1');
+  }
   return url.host.replace(/^www\./, '') + url.pathname.replace(/\/+$/, '') + url.search;
 }
 

@@ -2,12 +2,17 @@ import { Router, type Request, type Response } from 'express';
 import type { Db } from '../db.ts';
 import { parsePrice } from '../scraper/price.ts';
 import { cleanUrl, shopName } from '../scraper/url.ts';
+import { ScrapeError, type Scrape, type ScrapeResult } from '../scraper/index.ts';
+import type { Images } from '../services/images.ts';
 import { createItems, type ItemInput } from '../services/items.ts';
 
 type FieldErrors = Partial<Record<'url' | 'title' | 'price' | 'currency', string>>;
 
 /** Checks the edit form. All fields arrive as the text that was typed. */
-function readForm(body: Record<string, unknown> = {}): ItemInput | { fields: FieldErrors } {
+function readForm(
+  images: Images,
+  body: Record<string, unknown> = {},
+): ItemInput | { fields: FieldErrors } {
   const text = (name: string) => {
     const value = body[name];
     return typeof value === 'string' ? value.trim() : '';
@@ -25,26 +30,37 @@ function readForm(body: Record<string, unknown> = {}): ItemInput | { fields: Fie
 
   if (!url || Object.keys(fields).length) return { fields };
   const shop = text('shop') || shopName(url);
-  return { url, title, shop, currency, price, note: text('note') || null };
+  return {
+    url,
+    title,
+    shop,
+    currency,
+    price,
+    note: text('note') || null,
+    imagePath: images.exists(text('imagePath')) ? text('imagePath') : null,
+    inStock: text('inStock') === 'false' ? false : null,
+  };
 }
 
-export function itemRoutes(db: Db) {
+export function itemRoutes(db: Db, images: Images, scrape: Scrape) {
   const items = createItems(db);
   const router = Router();
 
+  function isDuplicate(url: string, res: Response, ownId?: number): boolean {
+    const existing = items.findByUrl(url);
+    if (existing === undefined || existing === ownId) return false;
+    res.status(409).json({ message: 'This is already on your list.', itemId: existing });
+    return true;
+  }
+
   /** Reads the form and answers the request itself if something is wrong with it. */
   function validInput(req: Request, res: Response, ownId?: number): ItemInput | undefined {
-    const input = readForm(req.body);
+    const input = readForm(images, req.body);
     if ('fields' in input) {
       res.status(400).json({ message: 'Please check the marked fields.', fields: input.fields });
       return;
     }
-    const existing = items.findByUrl(input.url);
-    if (existing !== undefined && existing !== ownId) {
-      res.status(409).json({ message: 'This is already on your list.', itemId: existing });
-      return;
-    }
-    return input;
+    return isDuplicate(input.url, res, ownId) ? undefined : input;
   }
 
   const notFound = (res: Response) =>
@@ -56,7 +72,54 @@ export function itemRoutes(db: Db) {
 
   router.post('/', (req, res) => {
     const input = validInput(req, res);
-    if (input) res.status(201).json(items.create(input));
+    if (input) res.status(201).json(items.create(input, 'manual'));
+  });
+
+  /** Adds the item if everything was found. Otherwise returns a draft for the form. */
+  router.post('/from-link', async (req, res) => {
+    const url = cleanUrl(String(req.body?.url ?? ''));
+    if (!url) {
+      res.status(400).json({ message: 'Paste a full link, starting with https://' });
+      return;
+    }
+    if (isDuplicate(url, res)) return;
+
+    let found: ScrapeResult | null = null;
+    let message = 'Not everything was found. Please fill in the marked fields.';
+    try {
+      found = await scrape(url);
+    } catch (error) {
+      if (!(error instanceof ScrapeError)) throw error;
+      message = `${error.message} Please fill in the details yourself.`;
+    }
+
+    // Short links only show their real address after the redirect.
+    const finalUrl = (found && cleanUrl(found.url)) || url;
+    if (isDuplicate(finalUrl, res)) return;
+    const input = {
+      url: finalUrl,
+      title: found?.title ?? '',
+      shop: shopName(finalUrl),
+      currency: found?.currency ?? 'CHF',
+      price: found?.price ?? null,
+      note: null,
+      imagePath: found?.imageUrl ? await images.saveFromUrl(found.imageUrl) : null,
+      inStock: found?.inStock ?? null,
+    };
+    if (isDuplicate(finalUrl, res)) return; // added in another tab in the meantime
+
+    const missing = {
+      ...(!input.title && { title: 'Not found.' }),
+      ...(input.price === null && { price: 'Not found.' }),
+      ...(input.price !== null && !found?.currency && { currency: 'Check the currency.' }),
+      ...(!input.imagePath && { image: 'Not found.' }),
+    };
+    if (Object.keys(missing).length === 0) {
+      res.status(201).json({ item: items.create(input, 'page') });
+      return;
+    }
+    const { price: currentPrice, ...draft } = input;
+    res.json({ draft: { ...draft, currentPrice }, fields: missing, message });
   });
 
   router.get('/:id', (req, res) => {

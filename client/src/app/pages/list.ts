@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ItemForm } from '../components/item-form';
@@ -5,7 +6,7 @@ import { ItemImage } from '../components/item-image';
 import { ItemPrice } from '../components/item-price';
 import { Auth } from '../core/auth';
 import { errorMessage } from '../core/http';
-import { Item, Items } from '../core/items';
+import { Draft, Items } from '../core/items';
 
 @Component({
   selector: 'app-list',
@@ -17,7 +18,7 @@ import { Item, Items } from '../core/items';
       <button class="plain" (click)="logout()">Log out</button>
     </header>
 
-    <form novalidate (submit)="add($event, link.value)">
+    <form novalidate (submit)="add($event, link)">
       <input
         #link
         type="url"
@@ -26,8 +27,14 @@ import { Item, Items } from '../core/items';
         autocomplete="off"
         enterkeyhint="go"
       />
-      <button>Add</button>
+      <button [disabled]="adding()">{{ adding() ? 'Adding…' : 'Add' }}</button>
     </form>
+    <p class="error" role="alert">
+      {{ error() }}
+      @if (duplicateId(); as id) {
+        <a [routerLink]="['/items', id]">Open it</a>
+      }
+    </p>
 
     <main>
       @if (list.hasValue()) {
@@ -35,9 +42,9 @@ import { Item, Items } from '../core/items';
           @for (item of list.value(); track item.id) {
             <li>
               <a [routerLink]="['/items', item.id]">
-                <app-item-image />
+                <app-item-image [path]="item.imagePath" />
                 <h2>{{ item.title }}</h2>
-                <p>{{ item.shop }}</p>
+                <p>{{ item.shop }}{{ item.status === 'out_of_stock' ? ' · Out of stock' : '' }}</p>
                 <app-item-price [item]="item" />
               </a>
             </li>
@@ -51,13 +58,10 @@ import { Item, Items } from '../core/items';
           <button class="plain" (click)="list.reload()">Try again</button>
         </div>
       }
-      @if (logoutError()) {
-        <p class="error" role="alert">{{ logoutError() }}</p>
-      }
     </main>
 
     @if (draft(); as item) {
-      <app-item-form [item]="item" (saved)="link.value = ''" (closed)="draft.set(null)" />
+      <app-item-form [draft]="item" (saved)="link.value = ''" (closed)="draft.set(null)" />
     }
   `,
   styles: `
@@ -71,7 +75,11 @@ import { Item, Items } from '../core/items';
       display: flex;
       gap: 10px;
       max-width: 620px;
-      margin: 12px 0 28px;
+      margin: 12px 0;
+    }
+
+    main {
+      margin-top: 28px;
     }
 
     ul {
@@ -129,26 +137,44 @@ import { Item, Items } from '../core/items';
 export class ListPage {
   private readonly auth = inject(Auth);
   private readonly router = inject(Router);
-  protected readonly list = inject(Items).list;
+  private readonly items = inject(Items);
+  protected readonly list = this.items.list;
   protected readonly errorMessage = errorMessage;
 
-  /** The item in the "Add" form, while it's open. */
-  protected readonly draft = signal<Partial<Item> | null>(null);
-  protected readonly logoutError = signal('');
+  /** The content of the "Add" form, while it's open. */
+  protected readonly draft = signal<Draft | null>(null);
+  protected readonly adding = signal(false);
+  protected readonly error = signal('');
+  protected readonly duplicateId = signal<number | null>(null);
 
   constructor() {
     this.list.reload(); // does nothing if it's already loading
   }
 
-  protected add(event: Event, url: string) {
+  protected add(event: Event, link: HTMLInputElement) {
     event.preventDefault();
-    this.draft.set({ url: url.trim() });
+    if (this.adding()) return;
+    this.adding.set(true);
+    this.error.set('');
+    this.duplicateId.set(null);
+    this.items.addFromLink(link.value).subscribe({
+      next: (result) => {
+        this.adding.set(false);
+        if ('item' in result) link.value = '';
+        else this.draft.set(result);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.adding.set(false);
+        this.error.set(errorMessage(error));
+        this.duplicateId.set(error.error?.itemId ?? null);
+      },
+    });
   }
 
   protected logout() {
     this.auth.logout().subscribe({
       next: () => this.router.navigateByUrl('/login'),
-      error: (error) => this.logoutError.set(errorMessage(error)),
+      error: (error) => this.error.set(errorMessage(error)),
     });
   }
 }

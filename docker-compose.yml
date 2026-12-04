@@ -2,7 +2,10 @@ name: wishlist
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        PLAYWRIGHT: ${PLAYWRIGHT:-false}
     init: true
     restart: unless-stopped
     env_file: .env

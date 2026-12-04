@@ -1,0 +1,20 @@
+name: wishlist
+
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 3090
+      DATA_DIR: /data
+      TZ: Europe/Zurich
+    ports:
+      # Only reachable from the server itself. The reverse proxy handles HTTPS.
+      - "127.0.0.1:${HOST_PORT:-3090}:3090"
+    volumes:
+      - data:/data
+
+volumes:
+  data:

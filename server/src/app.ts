@@ -94,7 +94,7 @@ export function createApp(config: Config, db: Db, web: Web, services: Services) 
     express.static(config.clientDir, {
       index: false,
       setHeaders: (res, file) => {
-        const hashed = /-[A-Z0-9]{8}\.(js|css)$/.test(file);
+        const hashed = /-[A-Z0-9]{8}\.(js|css|woff2)$/.test(file);
         res.setHeader('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
       },
     }),

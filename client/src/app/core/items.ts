@@ -45,6 +45,15 @@ export interface Draft {
   message?: string;
 }
 
+/** In percent since the item was added. 0 = no change, or nothing to compare. */
+export function priceChange({ currentPrice, firstPrice }: Item): number {
+  if (currentPrice === null || !firstPrice) return 0;
+  return Math.round((currentPrice / firstPrice - 1) * 100);
+}
+
+/** These items get the yellow label. */
+export const isCheaper = (item: Item) => !!item.dropped || priceChange(item) < 0;
+
 export type Sort = 'newest' | 'price' | 'drop';
 
 @Injectable({ providedIn: 'root' })

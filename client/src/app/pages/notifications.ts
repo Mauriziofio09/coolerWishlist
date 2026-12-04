@@ -1,17 +1,18 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Icon } from '../components/icon';
 import { ItemImage } from '../components/item-image';
-import { formatDateTime, formatPrice } from '../core/format';
+import { formatAmount, formatDateTime } from '../core/format';
 import { errorMessage } from '../core/http';
 import { Notifications } from '../core/notifications';
 
 @Component({
   selector: 'app-notifications',
-  imports: [RouterLink, ItemImage],
+  imports: [RouterLink, Icon, ItemImage],
   host: { class: 'page narrow' },
   template: `
     <header>
-      <a routerLink="/">‹ Wishlist</a>
+      <a class="back" routerLink="/"><app-icon name="back" />Wishlist</a>
       @if (notifications.unread().length) {
         <button class="plain" (click)="notifications.markRead().subscribe()">
           Mark all as read
@@ -28,21 +29,25 @@ import { Notifications } from '../core/notifications';
         @for (entry of all; track entry.id) {
           <li>
             <a [routerLink]="['/items', entry.itemId]">
-              <app-item-image [path]="entry.imagePath" />
-              <span>
-                <strong>{{ entry.title }}</strong>
-                <br />
-                {{ entry.type === 'target' ? 'Target price reached' : 'Price dropped' }}:
-                {{ formatPrice(entry.newPrice, entry.currency) }}
-                @if (entry.oldPrice !== null && entry.oldPrice > entry.newPrice) {
-                  instead of {{ formatPrice(entry.oldPrice, entry.currency) }}
+              <div class="thumb"><app-item-image [path]="entry.imagePath" /></div>
+              <div>
+                <h2>{{ entry.title }}</h2>
+                <p>{{ entry.type === 'target' ? 'Target price reached' : 'Price dropped' }}</p>
+                <p class="muted">{{ formatDateTime(entry.createdAt) }}</p>
+              </div>
+              <div class="label" [class.cheaper]="!entry.readAt">
+                <strong>{{ formatAmount(entry.newPrice) }}</strong>
+                <span class="muted">
+                  {{ entry.currency }}
+                  @if (entry.oldPrice !== null && entry.oldPrice > entry.newPrice) {
+                    <span class="hidden">instead of</span>
+                    <s>{{ formatAmount(entry.oldPrice) }}</s>
+                  }
+                </span>
+                @if (!entry.readAt) {
+                  <span class="hidden">Unread</span>
                 }
-                <br />
-                <span class="muted">{{ formatDateTime(entry.createdAt) }}</span>
-              </span>
-              @if (!entry.readAt) {
-                <i role="img" aria-label="Unread"></i>
-              }
+              </div>
             </a>
           </li>
         } @empty {
@@ -55,36 +60,48 @@ import { Notifications } from '../core/notifications';
   `,
   styles: `
     ul {
-      margin: 16px 0 0;
+      margin: var(--space-5) 0 0;
       padding: 0;
       list-style: none;
     }
 
     li a {
       display: grid;
-      grid-template-columns: 64px 1fr auto;
+      grid-template-columns: 64px minmax(0, 1fr) auto;
       align-items: center;
-      gap: 14px;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--fill);
-      color: inherit;
+      gap: var(--space-3);
+      padding: var(--space-3) 0;
+      border-top: 1px solid var(--hairline);
       text-decoration: none;
       overflow-wrap: anywhere;
+    }
 
-      &:active {
-        opacity: 0.7;
-      }
+    h2 {
+      display: -webkit-box;
+      overflow: hidden;
+      font-size: var(--text-m);
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    li p {
+      font-size: var(--text-s);
+      line-height: 1.35;
+    }
+
+    .label {
+      gap: 0;
+      padding: var(--space-2) var(--space-3);
+      container-type: normal;
     }
 
     strong {
-      font-weight: 600;
+      font: 800 2rem / 1 var(--font-display);
+      font-variant-numeric: tabular-nums;
     }
 
-    i {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--accent);
+    .label .muted {
+      font-size: var(--text-xs);
     }
   `,
 })
@@ -92,7 +109,7 @@ export class NotificationsPage {
   protected readonly notifications = inject(Notifications);
   protected readonly list = this.notifications.list;
   protected readonly errorMessage = errorMessage;
-  protected readonly formatPrice = formatPrice;
+  protected readonly formatAmount = formatAmount;
   protected readonly formatDateTime = formatDateTime;
 
   constructor() {

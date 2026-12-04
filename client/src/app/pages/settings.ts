@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/htt
 import { Component, inject, signal } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
+import { Icon } from '../components/icon';
 import { Auth } from '../core/auth';
 import { bookmarklet } from '../core/bookmarklet';
 import { errorMessage } from '../core/http';
@@ -14,10 +15,12 @@ interface Settings {
 
 @Component({
   selector: 'app-settings',
-  imports: [RouterLink],
+  imports: [RouterLink, Icon],
   host: { class: 'page narrow' },
   template: `
-    <header><a routerLink="/">‹ Wishlist</a></header>
+    <header>
+      <a class="back" routerLink="/"><app-icon name="back" />Wishlist</a>
+    </header>
     <h1>Settings</h1>
 
     @if (settings.hasValue()) {
@@ -76,9 +79,11 @@ interface Settings {
         For shops that Wishlist can't read itself, like Galaxus or Zalando. Use it on a product page
         to add the item or update its price.
       </p>
+      <p><strong>Mac:</strong> drag this to your bookmarks bar:</p>
       <p>
-        <strong>Mac:</strong> drag this to your bookmarks bar:
-        <a [href]="bookmarkUrl" (click)="$event.preventDefault()">Add to Wishlist</a>
+        <a class="button secondary drag" [href]="bookmarkUrl" (click)="$event.preventDefault()"
+          >Add to Wishlist</a
+        >
       </p>
       <p>
         <strong>iPhone:</strong> copy the code. In Safari, add any page as a bookmark, then edit the
@@ -97,24 +102,38 @@ interface Settings {
     section {
       display: grid;
       justify-items: start;
-      gap: 10px;
-      margin-top: 32px;
+      gap: var(--space-3);
+      margin-top: var(--space-5);
+      padding-top: var(--space-5);
+      border-top: 1px solid var(--hairline);
+
+      > p:empty {
+        display: none;
+      }
     }
 
     form {
       display: grid;
-      gap: 8px;
+      gap: var(--space-2);
     }
 
     .buttons {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: var(--space-3);
+    }
+
+    .drag {
+      border: 2px dashed var(--line);
+      cursor: grab;
     }
 
     #percent {
-      width: 72px;
+      width: 88px;
+      min-height: 60px;
+      font: 800 2.25rem / 1 var(--font-display);
+      text-align: center;
     }
   `,
 })

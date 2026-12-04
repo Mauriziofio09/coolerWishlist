@@ -31,7 +31,7 @@ import { ItemImage } from './item-image';
         }
 
         <div class="image">
-          <app-item-image [path]="imagePath()" />
+          <div class="thumb"><app-item-image [path]="imagePath()" /></div>
           <div>
             <label for="image" class="button secondary">
               {{ uploading() ? 'Uploading…' : imagePath() ? 'Change image' : 'Choose image' }}
@@ -67,6 +67,7 @@ import { ItemImage } from './item-image';
             <label for="price">Price</label>
             <input
               id="price"
+              class="money"
               name="price"
               inputmode="decimal"
               autocomplete="off"
@@ -99,29 +100,32 @@ import { ItemImage } from './item-image';
         />
         <p id="target-error" class="error">{{ fields()['targetPrice'] }}</p>
 
-        <label for="url">Link</label>
-        <input
-          id="url"
-          name="url"
-          type="url"
-          autocomplete="off"
-          [value]="item().url ?? ''"
-          [attr.aria-invalid]="!!fields()['url']"
-          aria-describedby="url-error"
-        />
-        <p id="url-error" class="error">{{ fields()['url'] }}</p>
+        <details [open]="!item().url || !!fields()['url']">
+          <summary>Link, shop and note</summary>
+          <label for="url">Link</label>
+          <input
+            id="url"
+            name="url"
+            type="url"
+            autocomplete="off"
+            [value]="item().url ?? ''"
+            [attr.aria-invalid]="!!fields()['url']"
+            aria-describedby="url-error"
+          />
+          <p id="url-error" class="error">{{ fields()['url'] }}</p>
 
-        <label for="shop">Shop <span>(optional)</span></label>
-        <input
-          id="shop"
-          name="shop"
-          autocomplete="off"
-          placeholder="Taken from the link"
-          [value]="item().shop ?? ''"
-        />
+          <label for="shop">Shop <span>(optional)</span></label>
+          <input
+            id="shop"
+            name="shop"
+            autocomplete="off"
+            placeholder="Taken from the link"
+            [value]="item().shop ?? ''"
+          />
 
-        <label for="note">Note <span>(optional)</span></label>
-        <textarea id="note" name="note" rows="3" [value]="item().note ?? ''"></textarea>
+          <label for="note">Note <span>(optional)</span></label>
+          <textarea id="note" name="note" rows="3" [value]="item().note ?? ''"></textarea>
+        </details>
 
         <p class="error" role="alert">
           {{ error() }}
@@ -138,32 +142,31 @@ import { ItemImage } from './item-image';
     </dialog>
   `,
   styles: `
-    form {
+    form,
+    details {
       display: grid;
     }
 
     h2 {
-      margin-bottom: 8px;
+      margin-bottom: var(--space-2);
     }
 
     label {
-      margin: 14px 0 6px;
-
-      span {
-        font-weight: 400;
-      }
+      display: block;
+      margin: var(--space-4) 0 var(--space-1);
     }
 
     .image {
       display: grid;
       grid-template-columns: 96px 1fr;
       align-items: center;
-      gap: 16px;
-      margin-top: 8px;
+      gap: var(--space-4);
+      margin-top: var(--space-2);
 
       label {
+        display: inline-flex;
         margin: 0;
-        font-size: 1rem;
+        font-size: var(--text-m);
       }
 
       /* The label is the button. The input stays reachable by keyboard. */
@@ -177,34 +180,51 @@ import { ItemImage } from './item-image';
       }
 
       label:has(+ input:focus-visible) {
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
+        outline: 3px solid var(--text);
+        outline-offset: 3px;
       }
     }
 
     .row {
       display: grid;
       grid-template-columns: 1fr 110px;
-      gap: 12px;
+      align-items: end;
+      gap: var(--space-3);
+    }
 
-      > div {
-        display: grid;
-      }
+    .money,
+    #currency {
+      min-height: 64px;
+    }
+
+    .money {
+      font: 800 2.5rem / 1 var(--font-display);
+      font-variant-numeric: tabular-nums;
+    }
+
+    summary {
+      margin-top: var(--space-3);
     }
 
     .error {
-      font-size: 0.9rem;
+      font-size: var(--text-s);
 
       &:not(:empty) {
-        margin-top: 6px;
+        margin-top: var(--space-1);
       }
     }
 
+    /* Always in reach, also while the form scrolls. */
     .actions {
+      position: sticky;
+      bottom: calc(-1 * var(--space-5));
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-top: 18px;
+      gap: var(--space-3);
+      margin: var(--space-4) calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+      padding: var(--space-3) var(--space-5) var(--space-5);
+      border-top: 1px solid var(--hairline);
+      background: var(--surface);
     }
   `,
 })

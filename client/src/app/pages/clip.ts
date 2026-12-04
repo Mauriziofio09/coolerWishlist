@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Icon } from '../components/icon';
 import { ItemForm } from '../components/item-form';
 import { errorMessage } from '../core/http';
 import { Draft, Item, Items } from '../core/items';
@@ -10,10 +11,12 @@ import { Draft, Item, Items } from '../core/items';
  */
 @Component({
   selector: 'app-clip',
-  imports: [RouterLink, ItemForm],
+  imports: [RouterLink, Icon, ItemForm],
   host: { class: 'page' },
   template: `
-    <header><a routerLink="/">‹ Wishlist</a></header>
+    <header>
+      <a class="back" routerLink="/"><app-icon name="back" />Wishlist</a>
+    </header>
     @if (draft(); as draft) {
       <app-item-form [draft]="draft" (saved)="saved = $event" (closed)="leave()" />
     } @else if (error()) {

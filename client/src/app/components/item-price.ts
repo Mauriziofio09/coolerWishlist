@@ -1,66 +1,90 @@
 import { Component, computed, input } from '@angular/core';
-import { formatPrice } from '../core/format';
-import { Item } from '../core/items';
+import { formatAmount, formatPrice } from '../core/format';
+import { Item, priceChange } from '../core/items';
 
-/** The current price, with a tag for the change since the item was added. */
+/** The price as on a shelf label, with the change since the item was added. */
 @Component({
   selector: 'app-item-price',
   template: `
     @if (price(); as price) {
-      <span class="price">{{ price }}</span>
+      <span class="hidden">{{ price.text }}</span>
+      <span class="figure" aria-hidden="true" [style.--digits]="price.whole.length">
+        {{ price.whole }}
+        <span>
+          <b>{{ price.cents }}</b>
+          {{ item().currency }}
+        </span>
+      </span>
     } @else {
       <span class="none">No price</span>
     }
     @if (change(); as change) {
-      <span class="tag" [class.down]="change.down">{{ change.text }}</span>
+      <span class="change" [class.up]="change > 0">
+        <s>{{ before() }}</s>
+        <b>{{ change < 0 ? '−' : '+' }}{{ change < 0 ? -change : change }}%</b>
+      </span>
     }
   `,
   styles: `
     :host {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: 4px 8px;
+      align-items: end;
+      justify-content: space-between;
+      gap: var(--space-2);
     }
 
-    .price {
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
+    /* Shrinks if a long price wouldn't fit on its label. */
+    .figure {
+      display: flex;
+      font: 800 min(var(--price-size, var(--text-price)), 100cqi / (var(--digits) * 0.4 + 0.55)) /
+        0.76 var(--font-display);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+
+      span {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        margin-left: 0.07em;
+        font: 600 max(0.16em, 0.6875rem) / 0.8 var(--font);
+        letter-spacing: 0;
+      }
+
+      b {
+        font: 800 calc(var(--price-size, var(--text-price)) * 0.42) / 0.76 var(--font-display);
+      }
     }
 
     .none {
       color: var(--text-muted);
     }
 
-    .tag {
-      padding: 1px 7px;
-      border-radius: 6px;
-      background: color-mix(in srgb, var(--danger) 12%, transparent);
-      color: var(--danger);
-      font-size: 0.8125rem;
-      font-weight: 600;
+    .change {
+      display: flex;
+      gap: var(--space-2);
+      font-size: var(--text-s);
+      line-height: 1;
 
-      &.down {
-        background: color-mix(in srgb, var(--good) 12%, transparent);
-        color: var(--good);
+      s {
+        color: var(--text-muted);
+      }
+
+      &.up b {
+        color: var(--danger);
       }
     }
   `,
 })
 export class ItemPrice {
   readonly item = input.required<Item>();
+  protected readonly change = computed(() => priceChange(this.item()));
+  protected readonly before = computed(() => formatAmount(this.item().firstPrice ?? 0));
 
   protected readonly price = computed(() => {
     const { currentPrice, currency } = this.item();
-    return currentPrice === null ? null : formatPrice(currentPrice, currency);
-  });
-
-  protected readonly change = computed(() => {
-    const { currentPrice, firstPrice } = this.item();
-    if (currentPrice === null || !firstPrice) return null;
-    const percent = Math.round((currentPrice / firstPrice - 1) * 100);
-    if (!percent) return null;
-    const down = percent < 0;
-    return { down, text: `${down ? '−' : '+'}${Math.abs(percent)}%` };
+    if (currentPrice === null) return null;
+    const [whole, cents] = formatAmount(currentPrice).split('.');
+    return { whole, cents, text: formatPrice(currentPrice, currency) };
   });
 }

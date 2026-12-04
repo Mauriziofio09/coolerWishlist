@@ -1,5 +1,5 @@
 import { Component, computed, input, signal } from '@angular/core';
-import { formatDate, formatDateTime, formatPrice } from '../core/format';
+import { formatAmount, formatDate, formatDateTime, formatPrice } from '../core/format';
 import { PriceCheck, STATUS_TEXT } from '../core/items';
 
 type Priced = PriceCheck & { price: number };
@@ -15,7 +15,9 @@ type Priced = PriceCheck & { price: number };
         @for (stat of stats; track stat.label) {
           <div>
             <dt>{{ stat.label }}</dt>
-            <dd>{{ formatPrice(stat.check.price, currency()) }}</dd>
+            <dd>
+              <span class="hidden">{{ currency() }}</span> {{ formatAmount(stat.check.price) }}
+            </dd>
             <dd class="muted">{{ formatDate(stat.check.checkedAt) }}</dd>
           </div>
         }
@@ -92,42 +94,41 @@ type Priced = PriceCheck & { price: number };
   styles: `
     :host {
       display: grid;
-      gap: 12px;
-      max-width: 720px;
+      gap: var(--space-3);
     }
 
     dl {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
+      gap: var(--space-3);
       margin: 0;
     }
 
     dt {
       color: var(--text-muted);
-      font-size: 0.9rem;
+      font-size: var(--text-s);
     }
 
     dd {
       margin: 0;
-      font-weight: 600;
+      font: 800 2rem / 1.1 var(--font-display);
       font-variant-numeric: tabular-nums;
 
       &.muted {
-        font-weight: 400;
+        font: 400 var(--text-xs) / 1.4 var(--font);
       }
     }
 
     .readout {
       min-height: 1.45em;
-      font-size: 0.9rem;
+      font-size: var(--text-s);
       font-variant-numeric: tabular-nums;
     }
 
     .plot {
       position: relative;
-      height: 180px;
-      margin: 0 6px;
+      height: 170px;
+      margin: 0 var(--space-2);
       /* Sideways drags read the chart, vertical ones still scroll the page. */
       touch-action: pan-y;
       cursor: crosshair;
@@ -148,12 +149,12 @@ type Priced = PriceCheck & { price: number };
     }
 
     path {
-      stroke: var(--chart);
-      stroke-width: 2;
+      stroke: var(--text);
+      stroke-width: 2.5;
     }
 
     .grid {
-      stroke: var(--fill);
+      stroke: var(--hairline);
     }
 
     .cross {
@@ -162,11 +163,11 @@ type Priced = PriceCheck & { price: number };
 
     i {
       position: absolute;
-      width: 12px;
-      height: 12px;
-      border: 2px solid var(--bg);
+      width: 14px;
+      height: 14px;
+      border: 2.5px solid var(--text);
       border-radius: 50%;
-      background: var(--chart);
+      background: var(--surface);
       transform: translate(-50%, -50%);
     }
 
@@ -175,21 +176,15 @@ type Priced = PriceCheck & { price: number };
       justify-content: space-between;
     }
 
-    summary {
-      padding: 10px 0;
-      color: var(--accent);
-      cursor: pointer;
-    }
-
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.9rem;
+      font-size: var(--text-s);
     }
 
     td {
-      padding: 8px 12px 8px 0;
-      border-top: 1px solid var(--fill);
+      padding: var(--space-2) var(--space-3) var(--space-2) 0;
+      border-top: 1px solid var(--hairline);
       vertical-align: top;
 
       &:first-child {
@@ -205,7 +200,7 @@ export class PriceHistory {
 
   protected readonly formatDate = formatDate;
   protected readonly formatDateTime = formatDateTime;
-  protected readonly formatPrice = formatPrice;
+  protected readonly formatAmount = formatAmount;
   protected readonly activeIndex = signal<number | null>(null);
 
   /** Oldest first. Prices in a currency the item used earlier can't be compared. */

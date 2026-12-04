@@ -72,6 +72,11 @@ export class Items {
       .pipe(tap((result) => 'item' in result && this.list.reload()));
   }
 
+  /** Reads what the bookmark button found on a page. Nothing is saved yet. */
+  readPage(page: unknown) {
+    return this.http.post<Draft>('/api/items/from-page', page);
+  }
+
   checkPrice(id: number) {
     return this.http.post<Item>(`/api/items/${id}/check`, null).pipe(tap(() => this.list.reload()));
   }

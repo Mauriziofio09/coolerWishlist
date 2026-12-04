@@ -27,13 +27,16 @@ requests in December 2026, from a home connection in Switzerland:
 | Shop | Works | |
 | --- | --- | --- |
 | Apple (CH) | yes | Doesn't say if something is in stock. |
-| Brack | yes | |
+| Brack | yes | From the Hetzner server, it drops the connection. |
 | Amazon.de | yes | Prices in EUR. No price if Amazon itself shows no main offer. |
 | Galaxus, Digitec | no | Refuse the request (error 403). |
 | Interdiscount | no | Refuses the request (error 403). |
 | Zalando | no | Refuses the request (error 403). |
 
-Items from shops that refuse can still be added by hand. Other shops often work too, if their pages
+For shops that refuse, use the **bookmark button** (under Settings). On a product page you have open, it
+fills in the form with the details your browser already loaded. You can also add items by hand.
+
+Other shops often work too, if their pages
 contain schema.org or Open Graph data. Shops may treat a server differently than a home connection,
 so check a link from where the app runs:
 

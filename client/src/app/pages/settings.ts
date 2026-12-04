@@ -1,7 +1,9 @@
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../core/auth';
+import { bookmarklet } from '../core/bookmarklet';
 import { errorMessage } from '../core/http';
 import { Push } from '../core/notifications';
 
@@ -69,6 +71,24 @@ interface Settings {
     }
 
     <section>
+      <h2>Bookmark button</h2>
+      <p class="muted">
+        For shops that Wishlist can't read itself, like Galaxus or Zalando. Use it on a product page
+        to add the item or update its price.
+      </p>
+      <p>
+        <strong>Mac:</strong> drag this to your bookmarks bar:
+        <a [href]="bookmarkUrl" (click)="$event.preventDefault()">Add to Wishlist</a>
+      </p>
+      <p>
+        <strong>iPhone:</strong> copy the code. In Safari, add any page as a bookmark, then edit the
+        bookmark and replace its address with the code.
+      </p>
+      <button class="secondary" (click)="copyBookmark()">Copy code</button>
+      <p role="status">{{ copyMessage() }}</p>
+    </section>
+
+    <section>
       <button class="plain danger" (click)="logout()">Log out</button>
       <p class="error" role="alert">{{ logoutError() }}</p>
     </section>
@@ -111,6 +131,11 @@ export class SettingsPage {
   protected readonly pushMessage = signal('');
   protected readonly saveMessage = signal('');
   protected readonly logoutError = signal('');
+  protected readonly copyMessage = signal('');
+
+  private readonly bookmarkCode = bookmarklet(location.origin);
+  // Angular blocks javascript: links. This one contains nothing but our own code.
+  protected readonly bookmarkUrl = inject(DomSanitizer).bypassSecurityTrustUrl(this.bookmarkCode);
 
   constructor() {
     if (this.push.supported) this.run(async () => this.pushOn.set(await this.push.isOn()));
@@ -164,6 +189,13 @@ export class SettingsPage {
       next: () => this.saveMessage.set('Saved.'),
       error: (error) => this.saveMessage.set(errorMessage(error)),
     });
+  }
+
+  protected copyBookmark() {
+    navigator.clipboard.writeText(this.bookmarkCode).then(
+      () => this.copyMessage.set('Copied.'),
+      () => this.copyMessage.set("Copying isn't allowed in this browser."),
+    );
   }
 
   protected logout() {

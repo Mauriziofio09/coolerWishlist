@@ -211,3 +211,28 @@ test('settings', async () => {
     pushPublicKey: null,
   });
 });
+
+test('the bookmark button fills in the form but saves nothing', async () => {
+  const offer = (price: string) => ({
+    url: `${lamp.url}#reviews`,
+    html: `<script type="application/ld+json">${JSON.stringify({
+      ...{ '@type': 'Product', name: 'Lamp', image: 'https://img.example/a.jpg' },
+      offers: { price, priceCurrency: 'CHF' },
+    })}</script>`,
+  });
+  const added = (await api('POST', '/items/from-page', offer('99.90'))).json;
+  assert.equal(added.draft.currentPrice, 9990);
+  assert.deepEqual(added.fields, {});
+  assert.equal((await api('GET', '/items')).json.length, 0);
+
+  const { id } = (await api('POST', '/items', lamp)).json;
+  const known = (await api('POST', '/items/from-page', offer('99.90'))).json;
+  assert.deepEqual([known.draft.id, known.draft.currentPrice], [id, 9990]);
+  assert.match(known.message, /It was CHF 1'299\.95/);
+  assert.equal((await api('GET', `/items/${id}`)).json.currentPrice, 129995);
+
+  const unreadable = await api('POST', '/items/from-page', { url: lamp.url, html: '' });
+  assert.equal(unreadable.json.draft.currentPrice, 129995);
+  assert.ok(unreadable.json.fields.price);
+  assert.equal((await api('POST', '/items/from-page', { url: 'javascript:1' })).status, 400);
+});

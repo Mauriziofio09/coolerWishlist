@@ -2,14 +2,11 @@ import type { Config } from '../config.ts';
 import type { Db } from '../db.ts';
 import type { Services } from '../app.ts';
 import type { Scrape } from '../scraper/index.ts';
+import { formatPrice } from '../scraper/price.ts';
 import { createAlerts, type Alert } from './alerts.ts';
 import { createChecker } from './checker.ts';
 import { createItems, type Item } from './items.ts';
 import { createPush, type Push } from './push.ts';
-
-const number = new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2 });
-const formatPrice = (cents: number, currency: string) =>
-  `${currency} ${number.format(cents / 100).replaceAll('’', "'")}`;
 
 export const alertMessage = ({ type, oldPrice, newPrice, currency }: Alert, item: Item) => ({
   title: item.title,

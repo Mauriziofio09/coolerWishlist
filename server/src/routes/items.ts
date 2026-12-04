@@ -1,7 +1,8 @@
 import { Router, type Request, type Response } from 'express';
-import { parsePrice } from '../scraper/price.ts';
+import { extractProduct } from '../scraper/extract.ts';
+import { formatPrice, parsePrice } from '../scraper/price.ts';
 import { cleanUrl, shopName } from '../scraper/url.ts';
-import { ScrapeError, type Scrape, type ScrapeResult } from '../scraper/index.ts';
+import { ScrapeError, type Product, type Scrape, type ScrapeResult } from '../scraper/index.ts';
 import type { Images } from '../services/images.ts';
 import type { Checker } from '../services/checker.ts';
 import type { ItemInput, Items } from '../services/items.ts';
@@ -66,6 +67,30 @@ export function itemRoutes(items: Items, images: Images, scrape: Scrape, checker
     return isDuplicate(input.url, res, ownId) ? undefined : input;
   }
 
+  /** Turns what was found on a page into an item, and lists what's missing. */
+  async function prepare(url: string, found: Product | null) {
+    const input: ItemInput = {
+      url,
+      title: found?.title ?? '',
+      shop: shopName(url),
+      currency: found?.currency ?? 'CHF',
+      price: found?.price ?? null,
+      targetPrice: null,
+      note: null,
+      imagePath: found?.imageUrl ? await images.saveFromUrl(found.imageUrl) : null,
+      inStock: found?.inStock ?? null,
+    };
+    const missing = {
+      ...(!input.title && { title: 'Not found.' }),
+      ...(input.price === null && { price: 'Not found.' }),
+      ...(input.price !== null && !found?.currency && { currency: 'Check the currency.' }),
+      ...(!input.imagePath && { image: 'Not found.' }),
+    };
+    return { input, missing, complete: Object.keys(missing).length === 0 };
+  }
+
+  const toDraft = ({ price, ...input }: ItemInput) => ({ ...input, currentPrice: price });
+
   const notFound = (res: Response) =>
     res.status(404).json({ message: "This item isn't on your list anymore." });
 
@@ -99,31 +124,44 @@ export function itemRoutes(items: Items, images: Images, scrape: Scrape, checker
     // Short links only show their real address after the redirect.
     const finalUrl = (found && cleanUrl(found.url)) || url;
     if (isDuplicate(finalUrl, res)) return;
-    const input = {
-      url: finalUrl,
-      title: found?.title ?? '',
-      shop: shopName(finalUrl),
-      currency: found?.currency ?? 'CHF',
-      price: found?.price ?? null,
-      targetPrice: null,
-      note: null,
-      imagePath: found?.imageUrl ? await images.saveFromUrl(found.imageUrl) : null,
-      inStock: found?.inStock ?? null,
-    };
+    const { input, missing, complete } = await prepare(finalUrl, found);
     if (isDuplicate(finalUrl, res)) return; // added in another tab in the meantime
+    if (complete) res.status(201).json({ item: items.create(input, 'page') });
+    else res.json({ draft: toDraft(input), fields: missing, message });
+  });
 
-    const missing = {
-      ...(!input.title && { title: 'Not found.' }),
-      ...(input.price === null && { price: 'Not found.' }),
-      ...(input.price !== null && !found?.currency && { currency: 'Check the currency.' }),
-      ...(!input.imagePath && { image: 'Not found.' }),
-    };
-    if (Object.keys(missing).length === 0) {
-      res.status(201).json({ item: items.create(input, 'page') });
+  /** For the bookmark button, which sends parts of a page the browser has open. Saves nothing. */
+  router.post('/from-page', async (req, res) => {
+    const url = cleanUrl(String(req.body?.url ?? ''));
+    const html: unknown = req.body?.html;
+    if (!url || typeof html !== 'string') {
+      res.status(400).json({ message: "This page can't be added." });
       return;
     }
-    const { price: currentPrice, ...draft } = input;
-    res.json({ draft: { ...draft, currentPrice }, fields: missing, message });
+    const found = extractProduct({ html, url });
+    const item = items.get(items.findByUrl(url) ?? 0);
+
+    if (!item) {
+      const { input, missing, complete } = await prepare(url, found);
+      const message = complete
+        ? 'Check the details, then save.'
+        : 'Not everything was found. Please fill in the marked fields.';
+      res.json({ draft: toDraft(input), fields: missing, message });
+      return;
+    }
+    if (found.price === null) {
+      res.json({ draft: item, fields: { price: 'Not found on the page. This is the last one.' } });
+      return;
+    }
+    const currency = found.currency ?? item.currency;
+    const same = found.price === item.currentPrice && currency === item.currency;
+    const old = item.currentPrice !== null && formatPrice(item.currentPrice, item.currency);
+    res.json({
+      draft: { ...item, currentPrice: found.price, currency },
+      message: same
+        ? "The price hasn't changed."
+        : `New price found${old ? `. It was ${old}` : ''}. Save to update it.`,
+    });
   });
 
   router.get('/:id', (req, res) => {

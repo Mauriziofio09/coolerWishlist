@@ -62,7 +62,7 @@ export function createApp(config: Config, db: Db, web: Web, services: Services) 
   });
 
   const api = express.Router();
-  api.use(blockCrossOriginWrites, express.json());
+  api.use(blockCrossOriginWrites, express.json({ limit: '1mb' }));
   api.get('/health', (_req, res) => {
     db.prepare('SELECT 1').get();
     res.json({ status: 'ok' });

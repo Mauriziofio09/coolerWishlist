@@ -11,3 +11,8 @@ export function parsePrice(text: string): number | null {
   const price = Number(whole + cents);
   return Number.isSafeInteger(price) ? price : null;
 }
+
+const number = new Intl.NumberFormat('de-CH', { minimumFractionDigits: 2 });
+/** 129995 becomes "CHF 1'299.95". */
+export const formatPrice = (cents: number, currency: string) =>
+  `${currency} ${number.format(cents / 100).replaceAll('’', "'")}`;

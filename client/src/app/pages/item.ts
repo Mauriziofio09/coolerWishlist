@@ -22,6 +22,9 @@ import { Notifications } from '../core/notifications';
       }
     </header>
 
+    @if (loaded.error()) {
+      <p class="error" role="alert">{{ errorMessage(loaded.error()) }}</p>
+    }
     @if (item(); as item) {
       <main>
         <app-item-image [path]="item.imagePath" />
@@ -75,8 +78,8 @@ import { Notifications } from '../core/notifications';
           (closed)="editing.set(false)"
         />
       }
-    } @else if (loaded.error()) {
-      <p class="error" role="alert">{{ errorMessage(loaded.error()) }}</p>
+    } @else if (!loaded.error()) {
+      <p class="loading">Loading…</p>
     }
 
     <dialog #confirm aria-labelledby="confirm-title">
@@ -158,12 +161,11 @@ export class ItemPage {
 
   protected readonly checks = httpResource<PriceCheck[]>(() => `/api/items/${this.id()}/checks`);
 
-  /** Shows what the list already knows while the item is loading. */
+  /** Shows what the list already knows while the item is loading, or if that fails. */
   protected readonly item = computed(() => {
     if (this.loaded.hasValue()) return this.loaded.value();
-    const { list } = this.items;
-    if (this.loaded.error() || !list.hasValue()) return undefined;
-    return list.value().find((item) => item.id === Number(this.id()));
+    if (this.loaded.statusCode() === 404) return undefined;
+    return this.items.all()?.find((item) => item.id === Number(this.id()));
   });
 
   protected readonly lastError = computed(() =>

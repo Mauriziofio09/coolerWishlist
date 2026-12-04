@@ -1,6 +1,7 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { Injectable, computed, inject } from '@angular/core';
 import { firstValueFrom, tap } from 'rxjs';
+import { lastValue } from './http';
 import { Items } from './items';
 
 export interface Notification {
@@ -23,9 +24,8 @@ export class Notifications {
   private readonly items = inject(Items);
 
   readonly list = httpResource<Notification[]>(() => '/api/notifications');
-  readonly unread = computed(() =>
-    this.list.hasValue() ? this.list.value().filter((entry) => !entry.readAt) : [],
-  );
+  readonly all = lastValue(this.list);
+  readonly unread = computed(() => (this.all() ?? []).filter((entry) => !entry.readAt));
 
   markRead(itemId?: number) {
     return this.http.post('/api/notifications/read', { itemId }).pipe(

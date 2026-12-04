@@ -1,6 +1,7 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { tap } from 'rxjs';
+import { lastValue } from './http';
 
 /** Prices are in Rappen/cents. */
 export interface Item {
@@ -44,12 +45,18 @@ export interface Draft {
   message?: string;
 }
 
+export type Sort = 'newest' | 'price' | 'drop';
+
 @Injectable({ providedIn: 'root' })
 export class Items {
   private readonly http = inject(HttpClient);
 
   /** Kept while the app is open, so going back to the list shows it right away. */
   readonly list = httpResource<Item[]>(() => '/api/items');
+  readonly all = lastValue(this.list);
+
+  readonly search = signal('');
+  readonly sort = signal<Sort>('newest');
 
   save(id: number | undefined, form: Record<string, unknown>) {
     const request = id

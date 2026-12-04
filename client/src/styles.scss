@@ -13,8 +13,15 @@
   --danger: light-dark(#c0271d, #ff8a80);
   --good: light-dark(#16713a, #5fd38a);
 
+  --image-brightness: 1;
   --radius: 12px;
   --gutter: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --image-brightness: 0.9;
+  }
 }
 
 *,
@@ -84,6 +91,11 @@ textarea {
   &[aria-invalid='true'] {
     border-color: var(--danger);
   }
+}
+
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 textarea {
@@ -194,4 +206,39 @@ html:has(dialog[open]) {
 
 .error {
   color: var(--danger);
+}
+
+// Only appears if loading takes a moment.
+.loading {
+  color: var(--text-muted);
+  animation: appear 0.2s 0.3s backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  .button,
+  li a {
+    transition: opacity 0.15s;
+  }
+
+  app-item-image img {
+    animation: appear 0.25s;
+  }
+
+  dialog {
+    transition:
+      opacity 0.2s,
+      transform 0.2s ease-out;
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
 }

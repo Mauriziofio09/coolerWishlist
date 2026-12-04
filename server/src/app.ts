@@ -76,7 +76,7 @@ export function createApp(config: Config, db: Db, web: Web, services: Services) 
   api.use('/items', itemRoutes(items, images, web.scrape, checker));
   api.get('/checks', (_req, res) => res.json(checker.progress()));
   api.post('/checks', (_req, res) => {
-    void checker.checkAll();
+    checker.checkAll().catch(console.error);
     res.status(202).json(checker.progress());
   });
   api.post('/images', express.raw({ type: '*/*', limit: MAX_IMAGE_BYTES }), (req, res) => {

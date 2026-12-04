@@ -68,6 +68,10 @@ type Priced = PriceCheck & { price: number };
       }
     }
 
+    @if (stats() && !chart()) {
+      <p class="muted">The chart appears after the next price check.</p>
+    }
+
     @if (checks().length) {
       <details>
         <summary>All checks</summary>

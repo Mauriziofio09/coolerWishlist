@@ -32,6 +32,7 @@ export function createServices(
 ): Services {
   const alerts = createAlerts(db);
   const items = createItems(db, alerts);
-  const onAlert = (alert: Alert, item: Item) => push.sendToAll(alertMessage(alert, item));
+  const onAlert = (alert: Alert, item: Item) =>
+    push.sendToAll(alertMessage(alert, item)).catch(console.error);
   return { items, alerts, push, checker: createChecker(items, scrape, onAlert, pause) };
 }

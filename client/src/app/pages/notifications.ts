@@ -20,9 +20,12 @@ import { Notifications } from '../core/notifications';
     </header>
     <h1>Notifications</h1>
 
-    @if (list.hasValue()) {
+    @if (list.error()) {
+      <p class="error" role="alert">{{ errorMessage(list.error()) }}</p>
+    }
+    @if (notifications.all(); as all) {
       <ul>
-        @for (entry of list.value(); track entry.id) {
+        @for (entry of all; track entry.id) {
           <li>
             <a [routerLink]="['/items', entry.itemId]">
               <app-item-image [path]="entry.imagePath" />
@@ -46,8 +49,8 @@ import { Notifications } from '../core/notifications';
           <li class="muted">Nothing yet. Price drops will show up here.</li>
         }
       </ul>
-    } @else if (list.error()) {
-      <p class="error" role="alert">{{ errorMessage(list.error()) }}</p>
+    } @else if (list.isLoading()) {
+      <p class="loading">Loading…</p>
     }
   `,
   styles: `

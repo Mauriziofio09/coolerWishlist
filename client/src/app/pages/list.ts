@@ -5,17 +5,41 @@ import { ItemForm } from '../components/item-form';
 import { ItemImage } from '../components/item-image';
 import { ItemPrice } from '../components/item-price';
 import { errorMessage } from '../core/http';
-import { Draft, Items, STATUS_TEXT } from '../core/items';
+import { Draft, Item, Items, STATUS_TEXT, Sort } from '../core/items';
 import { Notifications } from '../core/notifications';
+
+const ORDER: Record<Sort, (item: Item) => number> = {
+  newest: () => 0, // already sorted by the server
+  price: ({ currentPrice }) => currentPrice ?? Infinity,
+  drop: ({ currentPrice, firstPrice }) =>
+    currentPrice !== null && firstPrice ? currentPrice / firstPrice : Infinity,
+};
 
 @Component({
   selector: 'app-list',
   imports: [RouterLink, ItemForm, ItemImage, ItemPrice],
-  host: { class: 'page', '(document:visibilitychange)': 'refresh()' },
+  host: { class: 'page', '(document:visibilitychange)': 'catchUp()' },
   template: `
     <header>
       <h1>Wishlist</h1>
-      <a routerLink="/notifications" [attr.aria-label]="'Notifications, ' + unread() + ' unread'">
+      @if (items.all()?.length) {
+        <button
+          class="plain icon"
+          aria-label="Check all prices"
+          title="Check all prices"
+          [disabled]="!!progress()"
+          (click)="checkAll()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.340-5.660L20 8.700M20 4v4.700h-4.700" />
+          </svg>
+        </button>
+      }
+      <a
+        class="icon"
+        routerLink="/notifications"
+        [attr.aria-label]="'Notifications, ' + unread() + ' unread'"
+      >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4" />
         </svg>
@@ -23,7 +47,7 @@ import { Notifications } from '../core/notifications';
           <b>{{ unread() }}</b>
         }
       </a>
-      <a routerLink="/settings" aria-label="Settings">
+      <a class="icon" routerLink="/settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
           <circle cx="16" cy="7" r="2.500" />
@@ -51,18 +75,41 @@ import { Notifications } from '../core/notifications';
     </p>
 
     <main>
-      <div class="tools">
+      <p class="muted" role="status">
         @if (progress(); as progress) {
-          <span class="muted" role="status">
-            Checking {{ progress.done + 1 }} of {{ progress.total }}…
-          </span>
-        } @else if (list.hasValue() && list.value().length) {
-          <button class="plain" (click)="checkAll()">Check prices</button>
+          Checking prices: {{ progress.done + 1 }} of {{ progress.total }}…
         }
-      </div>
-      @if (list.hasValue()) {
+      </p>
+      @if (list.error()) {
+        <p class="error" role="alert">
+          {{ errorMessage(list.error()) }}
+          <button class="plain" (click)="catchUp()">Refresh</button>
+        </p>
+      }
+
+      @if (items.all(); as all) {
+        @if (all.length > 1) {
+          <div class="tools">
+            <input
+              #search
+              type="search"
+              aria-label="Search"
+              placeholder="Search"
+              autocomplete="off"
+              [value]="items.search()"
+              (input)="items.search.set(search.value)"
+            />
+            <select #sort aria-label="Sort by" (change)="items.sort.set($any(sort.value))">
+              @for (option of sortOptions; track option.value) {
+                <option [value]="option.value" [selected]="option.value === items.sort()">
+                  {{ option.label }}
+                </option>
+              }
+            </select>
+          </div>
+        }
         <ul>
-          @for (item of list.value(); track item.id) {
+          @for (item of visible(); track item.id) {
             <li>
               <a [routerLink]="['/items', item.id]">
                 <app-item-image [path]="item.imagePath" />
@@ -77,23 +124,32 @@ import { Notifications } from '../core/notifications';
               </a>
             </li>
           } @empty {
-            <li class="message">Your wishlist is empty. Paste a link above to add something.</li>
+            <li class="message">
+              @if (all.length) {
+                Nothing matches “{{ items.search() }}”.
+                <br />
+                <button class="plain" (click)="items.search.set('')">Clear search</button>
+              } @else {
+                Your wishlist is empty. Paste a link above to add something.
+              }
+            </li>
           }
         </ul>
-      } @else if (list.error()) {
-        <div class="message" role="alert">
-          <p>{{ errorMessage(list.error()) }}</p>
-          <button class="plain" (click)="list.reload()">Try again</button>
-        </div>
+      } @else if (!list.error()) {
+        <ul class="loading" role="status" aria-label="Loading">
+          @for (card of [1, 2, 3, 4]; track card) {
+            <li><app-item-image [path]="null" /></li>
+          }
+        </ul>
       }
     </main>
 
     @if (draft(); as item) {
-      <app-item-form [draft]="item" (saved)="link.value = ''" (closed)="draft.set(null)" />
+      <app-item-form [draft]="item" (saved)="added(link)" (closed)="draft.set(null)" />
     }
   `,
   styles: `
-    header a {
+    .icon {
       position: relative;
       display: grid;
       place-items: center;
@@ -126,10 +182,11 @@ import { Notifications } from '../core/notifications';
     }
 
     .tools {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      min-height: 48px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      max-width: 620px;
+      margin: 12px 0 24px;
     }
 
     .badge {
@@ -209,12 +266,33 @@ import { Notifications } from '../core/notifications';
   `,
 })
 export class ListPage {
-  private readonly items = inject(Items);
+  protected readonly items = inject(Items);
   private readonly notifications = inject(Notifications);
   protected readonly list = this.items.list;
   protected readonly unread = computed(() => this.notifications.unread().length);
   protected readonly errorMessage = errorMessage;
   protected readonly STATUS_TEXT = STATUS_TEXT;
+
+  protected readonly sortOptions: { value: Sort; label: string }[] = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'price', label: 'Lowest price' },
+    { value: 'drop', label: 'Biggest drop' },
+  ];
+
+  /** Every word has to appear in the title, shop or note. */
+  protected readonly visible = computed(() => {
+    const words = this.items.search().toLowerCase().split(/\s+/);
+    const order = ORDER[this.items.sort()];
+    return (this.items.all() ?? [])
+      .filter(({ title, shop, note }) => {
+        const text = `${title} ${shop} ${note ?? ''}`.toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+      .sort((a, b) => {
+        const [first, second] = [order(a), order(b)];
+        return first === second ? 0 : first - second;
+      });
+  });
 
   private readonly checks = httpResource<{ done: number; total: number }>(() => '/api/checks');
   /** Of the price check that's running, if any. */
@@ -249,7 +327,7 @@ export class ListPage {
     this.items.addFromLink(link.value).subscribe({
       next: (result) => {
         this.adding.set(false);
-        if ('item' in result) link.value = '';
+        if ('item' in result) this.added(link);
         else this.draft.set(result);
       },
       error: (error: HttpErrorResponse) => {
@@ -260,6 +338,12 @@ export class ListPage {
     });
   }
 
+  /** Clears the search too, so the new item is visible. */
+  protected added(link: HTMLInputElement) {
+    link.value = '';
+    this.items.search.set('');
+  }
+
   protected checkAll() {
     this.items.checkAllPrices().subscribe({
       next: () => this.checks.reload(),
@@ -267,8 +351,14 @@ export class ListPage {
     });
   }
 
-  protected refresh() {
+  /** The installed app stays open in the background, so it catches up when it's shown again. */
+  protected catchUp() {
     if (document.hidden) return;
+    this.checks.reload();
+    this.refresh();
+  }
+
+  private refresh() {
     this.list.reload();
     this.notifications.list.reload();
   }

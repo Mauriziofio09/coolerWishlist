@@ -23,11 +23,13 @@ import { Component, input } from '@angular/core';
 
       /* Product photos have white backgrounds, also in dark mode. */
       &:has(img) {
-        background: #fff;
+        background: light-dark(#fff, #e6e6e6);
       }
     }
 
     img {
+      /* Takes the glare off the white in dark mode. */
+      filter: brightness(var(--image-brightness));
       width: 100%;
       height: 100%;
       padding: 8%;

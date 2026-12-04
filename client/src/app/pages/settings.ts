@@ -64,6 +64,8 @@ interface Settings {
       </section>
     } @else if (settings.error()) {
       <p class="error" role="alert">{{ errorMessage(settings.error()) }}</p>
+    } @else {
+      <p class="loading">Loading…</p>
     }
 
     <section>

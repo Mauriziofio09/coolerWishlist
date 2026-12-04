@@ -27,8 +27,3 @@ export const requireLogin: CanActivateFn = (_route, state) => {
       ),
     );
 };
-
-/** The server's own message for expected errors, a generic one for everything else. */
-export function errorMessage(error: HttpErrorResponse): string {
-  return (error.status < 500 && error.error?.message) || "Couldn't reach the server. Try again.";
-}

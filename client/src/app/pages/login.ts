@@ -1,7 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Auth, errorMessage } from '../core/auth';
+import { Auth } from '../core/auth';
+import { errorMessage } from '../core/http';
 
 @Component({
   selector: 'app-login',

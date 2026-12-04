@@ -1,28 +1,35 @@
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ItemForm } from '../components/item-form';
 import { ItemImage } from '../components/item-image';
 import { ItemPrice } from '../components/item-price';
-import { Auth } from '../core/auth';
 import { errorMessage } from '../core/http';
 import { Draft, Items, STATUS_TEXT } from '../core/items';
+import { Notifications } from '../core/notifications';
 
 @Component({
   selector: 'app-list',
   imports: [RouterLink, ItemForm, ItemImage, ItemPrice],
-  host: { class: 'page' },
+  host: { class: 'page', '(document:visibilitychange)': 'refresh()' },
   template: `
     <header>
       <h1>Wishlist</h1>
-      @if (progress(); as progress) {
-        <span class="muted" role="status">
-          Checking {{ progress.done + 1 }} of {{ progress.total }}…
-        </span>
-      } @else if (list.hasValue() && list.value().length) {
-        <button class="plain" (click)="checkAll()">Check prices</button>
-      }
-      <button class="plain" (click)="logout()">Log out</button>
+      <a routerLink="/notifications" [attr.aria-label]="'Notifications, ' + unread() + ' unread'">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4" />
+        </svg>
+        @if (unread()) {
+          <b>{{ unread() }}</b>
+        }
+      </a>
+      <a routerLink="/settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+          <circle cx="16" cy="7" r="2.500" />
+          <circle cx="8" cy="17" r="2.500" />
+        </svg>
+      </a>
     </header>
 
     <form novalidate (submit)="add($event, link)">
@@ -44,12 +51,24 @@ import { Draft, Items, STATUS_TEXT } from '../core/items';
     </p>
 
     <main>
+      <div class="tools">
+        @if (progress(); as progress) {
+          <span class="muted" role="status">
+            Checking {{ progress.done + 1 }} of {{ progress.total }}…
+          </span>
+        } @else if (list.hasValue() && list.value().length) {
+          <button class="plain" (click)="checkAll()">Check prices</button>
+        }
+      </div>
       @if (list.hasValue()) {
         <ul>
           @for (item of list.value(); track item.id) {
             <li>
               <a [routerLink]="['/items', item.id]">
                 <app-item-image [path]="item.imagePath" />
+                @if (item.dropped) {
+                  <span class="badge">Price dropped</span>
+                }
                 <h2>{{ item.title }}</h2>
                 <p>
                   {{ item.shop }}{{ item.status === 'ok' ? '' : ' · ' + STATUS_TEXT[item.status] }}
@@ -74,10 +93,55 @@ import { Draft, Items, STATUS_TEXT } from '../core/items';
     }
   `,
   styles: `
-    header {
+    header a {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+    }
+
+    svg {
+      width: 25px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    b {
+      position: absolute;
+      top: 3px;
+      right: 2px;
+      min-width: 19px;
+      padding: 0 5px;
+      border-radius: 10px;
+      background: var(--danger);
+      color: var(--on-accent);
+      font-size: 0.75rem;
+      line-height: 19px;
+      text-align: center;
+    }
+
+    .tools {
       display: flex;
       align-items: center;
-      gap: 18px;
+      justify-content: flex-end;
+      min-height: 48px;
+    }
+
+    .badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: var(--good);
+      color: var(--on-accent);
+      font-size: 0.8125rem;
+      font-weight: 600;
     }
 
     h1 {
@@ -89,10 +153,6 @@ import { Draft, Items, STATUS_TEXT } from '../core/items';
       gap: 10px;
       max-width: 620px;
       margin: 12px 0;
-    }
-
-    main {
-      margin-top: 28px;
     }
 
     ul {
@@ -110,6 +170,7 @@ import { Draft, Items, STATUS_TEXT } from '../core/items';
     }
 
     li a {
+      position: relative;
       display: block;
       border-radius: var(--radius);
       color: inherit;
@@ -148,10 +209,10 @@ import { Draft, Items, STATUS_TEXT } from '../core/items';
   `,
 })
 export class ListPage {
-  private readonly auth = inject(Auth);
-  private readonly router = inject(Router);
   private readonly items = inject(Items);
+  private readonly notifications = inject(Notifications);
   protected readonly list = this.items.list;
+  protected readonly unread = computed(() => this.notifications.unread().length);
   protected readonly errorMessage = errorMessage;
   protected readonly STATUS_TEXT = STATUS_TEXT;
 
@@ -172,7 +233,7 @@ export class ListPage {
     // Refreshes the list at the start, while prices are being checked, and once at the end.
     effect((onCleanup) => {
       const running = this.progress();
-      untracked(() => this.list.reload());
+      untracked(() => this.refresh());
       if (!running) return;
       const timer = setTimeout(() => this.checks.reload(), 3000);
       onCleanup(() => clearTimeout(timer));
@@ -206,10 +267,9 @@ export class ListPage {
     });
   }
 
-  protected logout() {
-    this.auth.logout().subscribe({
-      next: () => this.router.navigateByUrl('/login'),
-      error: (error) => this.error.set(errorMessage(error)),
-    });
+  protected refresh() {
+    if (document.hidden) return;
+    this.list.reload();
+    this.notifications.list.reload();
   }
 }

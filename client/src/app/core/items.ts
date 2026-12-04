@@ -12,6 +12,9 @@ export interface Item {
   currency: string;
   currentPrice: number | null;
   firstPrice: number | null;
+  targetPrice: number | null;
+  /** 1 = there's an unread alert, and the price is still that low. */
+  dropped: 0 | 1;
   note: string | null;
   status: 'ok' | 'out_of_stock' | 'check_failed';
   lastCheckedAt: string | null;

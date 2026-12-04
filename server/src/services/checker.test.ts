@@ -2,18 +2,20 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { openDb } from '../db.ts';
 import { ScrapeError, type ScrapeResult } from '../scraper/index.ts';
+import { createAlerts } from './alerts.ts';
 import { createChecker } from './checker.ts';
 import { createItems } from './items.ts';
 
 const db = openDb(':memory:');
-const items = createItems(db);
+const items = createItems(db, createAlerts(db));
+const noAlert = () => {};
 const page = { title: 'x', imageUrl: null, price: 9000, currency: 'CHF', inStock: true };
 
 const add = (name: string) =>
   items.create(
     {
       ...{ url: `https://shop.example/${name}`, title: name, shop: 'Shop', currency: 'CHF' },
-      ...{ price: 10000, note: null, imagePath: null, inStock: null },
+      ...{ price: 10000, targetPrice: null, note: null, imagePath: null, inStock: null },
     },
     'manual',
   ).id;
@@ -44,6 +46,7 @@ test('one broken item never stops the others, and every result is stored', async
       euro: { currency: 'EUR' },
       good: {},
     }),
+    noAlert,
     noPause,
   ).checkAll();
   console.error = errors;
@@ -76,6 +79,7 @@ test('one request at a time, with pauses, and runs never overlap', async () => {
       active--;
       return { ...page, url };
     },
+    noAlert,
     async () => void pauses++,
   );
   const run = checker.checkAll();
@@ -88,9 +92,13 @@ test('one request at a time, with pauses, and runs never overlap', async () => {
 
 test('drops the result if the item was deleted during the check', async () => {
   const id = add('gone');
-  const checker = createChecker(items, async (url) => {
-    items.remove(id);
-    return { ...page, url };
-  });
+  const checker = createChecker(
+    items,
+    async (url) => {
+      items.remove(id);
+      return { ...page, url };
+    },
+    noAlert,
+  );
   assert.equal(await checker.checkOne(id), undefined);
 });

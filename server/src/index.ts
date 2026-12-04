@@ -5,18 +5,18 @@ import { loadConfig } from './config.ts';
 import { openDb } from './db.ts';
 import { download } from './scraper/fetchers/http.ts';
 import { createScraper } from './scraper/index.ts';
-import { createChecker } from './services/checker.ts';
-import { createItems } from './services/items.ts';
+import { createServices } from './services/index.ts';
 
 const config = loadConfig();
 const db = openDb(path.join(config.dataDir, 'wishlist.db'));
-
 const web = { scrape: createScraper(config), download };
-const checker = createChecker(createItems(db), web.scrape);
+const services = createServices(config, db, web.scrape);
 
-cron.schedule(config.checkSchedule, () => checker.checkAll(), { timezone: 'Europe/Zurich' });
+cron.schedule(config.checkSchedule, () => services.checker.checkAll(), {
+  timezone: 'Europe/Zurich',
+});
 
-createApp(config, db, web, checker).listen(config.port, (error) => {
+createApp(config, db, web, services).listen(config.port, (error) => {
   if (error) throw error;
   console.log(`Wishlist is running on port ${config.port}`);
 });

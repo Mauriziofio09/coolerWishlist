@@ -8,8 +8,7 @@ import { createApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
 import { openDb } from '../db.ts';
 import { ScrapeError, type Scrape } from '../scraper/index.ts';
-import { createChecker } from '../services/checker.ts';
-import { createItems } from '../services/items.ts';
+import { createServices } from '../services/index.ts';
 
 const db = openDb(':memory:');
 const config = loadConfig({
@@ -24,8 +23,8 @@ const web = {
   scrape: (url: string) => scrape(url),
   download: async (url: string) => ({ body: JPEG, url }),
 };
-const checker = createChecker(createItems(db), web.scrape, async () => {});
-const server = createApp(config, db, web, checker).listen(0);
+const services = createServices(config, db, web.scrape);
+const server = createApp(config, db, web, services).listen(0);
 await new Promise((resolve) => server.once('listening', resolve));
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 let cookie = '';
@@ -190,4 +189,25 @@ test('"Check now" updates the price and adds to the history', async () => {
     ['manual', 'ok'],
   );
   assert.equal((await api('POST', '/items/999/check')).status, 404);
+});
+
+test('a price drop shows up in the notifications until the item is opened', async () => {
+  const { id } = (await api('POST', '/items', { ...lamp, targetPrice: '200' })).json;
+  scrape = async (url) => ({ ...found, url });
+  await api('POST', `/items/${id}/check`);
+  const [first] = (await api('GET', '/notifications')).json;
+  assert.deepEqual([first.itemId, first.type, first.readAt], [id, 'target', null]);
+  assert.equal((await api('GET', `/items/${id}`)).json.dropped, 1);
+
+  await api('POST', '/notifications/read', { itemId: id });
+  assert.notEqual((await api('GET', '/notifications')).json[0].readAt, null);
+});
+
+test('settings', async () => {
+  assert.equal((await api('PUT', '/settings', { dropThresholdPercent: 0 })).status, 400);
+  assert.equal((await api('PUT', '/settings', { dropThresholdPercent: 25 })).status, 204);
+  assert.deepEqual((await api('GET', '/settings')).json, {
+    dropThresholdPercent: 25,
+    pushPublicKey: null,
+  });
 });

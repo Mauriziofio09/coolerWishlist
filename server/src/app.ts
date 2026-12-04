@@ -3,12 +3,15 @@ import express, { type ErrorRequestHandler, type RequestHandler } from 'express'
 import { createAuth } from './auth.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
+import { alertRoutes } from './routes/alerts.ts';
 import { itemRoutes } from './routes/items.ts';
 import type { download } from './scraper/fetchers/http.ts';
 import type { Scrape } from './scraper/index.ts';
+import type { Alerts } from './services/alerts.ts';
 import type { Checker } from './services/checker.ts';
 import { createImages, MAX_IMAGE_BYTES } from './services/images.ts';
-import { createItems } from './services/items.ts';
+import type { Items } from './services/items.ts';
+import type { Push } from './services/push.ts';
 
 /**
  * Other apps on sibling subdomains count as "same-site", so SameSite=Strict doesn't
@@ -33,7 +36,15 @@ export interface Web {
   download: typeof download;
 }
 
-export function createApp(config: Config, db: Db, web: Web, checker: Checker) {
+export interface Services {
+  items: Items;
+  alerts: Alerts;
+  push: Push;
+  checker: Checker;
+}
+
+export function createApp(config: Config, db: Db, web: Web, services: Services) {
+  const { items, alerts, push, checker } = services;
   const app = express();
   const auth = createAuth(config);
   const images = createImages(db, config.dataDir, web.download);
@@ -62,7 +73,7 @@ export function createApp(config: Config, db: Db, web: Web, checker: Checker) {
   api.use(auth.requireSession);
   api.get('/session', (_req, res) => res.sendStatus(204));
   api.post('/logout', auth.logout);
-  api.use('/items', itemRoutes(createItems(db), images, web.scrape, checker));
+  api.use('/items', itemRoutes(items, images, web.scrape, checker));
   api.get('/checks', (_req, res) => res.json(checker.progress()));
   api.post('/checks', (_req, res) => {
     void checker.checkAll();
@@ -74,6 +85,7 @@ export function createApp(config: Config, db: Db, web: Web, checker: Checker) {
     else res.status(400).json({ message: 'Choose a JPEG, PNG, WebP, AVIF or GIF image.' });
   });
   api.use('/images', express.static(images.dir, { immutable: true, maxAge: '1y', index: false }));
+  api.use(alertRoutes(alerts, push));
   api.use((_req, res) => res.status(404).json({ message: 'Not found.' }));
   app.use('/api', api);
 

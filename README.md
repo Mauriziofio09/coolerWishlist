@@ -15,6 +15,8 @@ Copy `.env.example` to `.env` and fill it in.
 | `COOKIE_SECURE` | no | `true` (default) needs HTTPS. Use `false` for `http://localhost`. |
 | `HOST_PORT` | no | Docker only: port on the server for the reverse proxy. Default `3090`. |
 | `CHECK_SCHEDULE` | no | When to check all prices, as a cron expression in Zurich time. Default `0 */6 * * *` (every 6 hours). |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | for push | Keys for push notifications, see [Notifications](#notifications). |
+| `VAPID_SUBJECT` | for push | The app's address, e.g. `https://wishlist.battle-isle.app`. Push services can use it to contact you. |
 | `PLAYWRIGHT` | no | `true` also tries a headless browser, see [Shops](#shops). Default `false`. |
 
 ## Shops
@@ -46,6 +48,21 @@ run `npx playwright-core install --only-shell chromium` in `server/` once.
 
 To support another shop, add a file in `server/src/scraper/shops/`, list it in `index.ts` there, and
 save a page in `scraper/fixtures/` for a test.
+
+## Notifications
+
+Push notifications need a key pair. Create it once and copy both keys to `.env`:
+
+```sh
+cd server && npm run --silent vapid-keys                          # local
+docker compose run --rm app npm run --silent vapid-keys           # on the server
+```
+
+Restart the app, then turn notifications on under Settings on each device. If you change the keys
+later, turn them off and on again.
+
+On an iPhone, this only works in the installed app: open the site in Safari, tap Share, then "Add to
+Home Screen". It needs HTTPS, so it can't be tested from the phone against a local server.
 
 ## Run locally
 

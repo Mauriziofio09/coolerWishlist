@@ -1,0 +1,173 @@
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Auth } from '../core/auth';
+import { errorMessage } from '../core/http';
+import { Push } from '../core/notifications';
+
+interface Settings {
+  dropThresholdPercent: number;
+  pushPublicKey: string | null;
+}
+
+@Component({
+  selector: 'app-settings',
+  imports: [RouterLink],
+  host: { class: 'page narrow' },
+  template: `
+    <header><a routerLink="/">‹ Wishlist</a></header>
+    <h1>Settings</h1>
+
+    @if (settings.hasValue()) {
+      <section>
+        <h2>Notifications on this device</h2>
+        @if (!settings.value().pushPublicKey) {
+          <p class="muted">
+            Not set up on the server yet. The README explains how to add the keys.
+          </p>
+        } @else if (!push.supported) {
+          <p class="muted">
+            On an iPhone, notifications only work in the installed app. In Safari, tap Share, then
+            “Add to Home Screen”, and open Wishlist from there.
+          </p>
+        } @else if (pushOn()) {
+          <div class="buttons">
+            <button [disabled]="busy()" (click)="test()">Send test notification</button>
+            <button class="secondary" [disabled]="busy()" (click)="turnOff()">Turn off</button>
+          </div>
+        } @else {
+          <button [disabled]="busy()" (click)="turnOn(settings.value().pushPublicKey!)">
+            Enable notifications
+          </button>
+        }
+        <p role="status">{{ pushMessage() }}</p>
+      </section>
+
+      <section>
+        <h2>Price drops</h2>
+        <form novalidate (submit)="save($event, percent.value)">
+          <label for="percent">Alert me when a price drops by more than</label>
+          <div class="buttons">
+            <input
+              #percent
+              id="percent"
+              inputmode="numeric"
+              autocomplete="off"
+              aria-describedby="unit"
+              [value]="settings.value().dropThresholdPercent"
+            />
+            <span id="unit">%</span>
+            <button class="secondary">Save</button>
+          </div>
+          <p role="status">{{ saveMessage() }}</p>
+        </form>
+      </section>
+    } @else if (settings.error()) {
+      <p class="error" role="alert">{{ errorMessage(settings.error()) }}</p>
+    }
+
+    <section>
+      <button class="plain danger" (click)="logout()">Log out</button>
+      <p class="error" role="alert">{{ logoutError() }}</p>
+    </section>
+  `,
+  styles: `
+    section {
+      display: grid;
+      justify-items: start;
+      gap: 10px;
+      margin-top: 32px;
+    }
+
+    form {
+      display: grid;
+      gap: 8px;
+    }
+
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #percent {
+      width: 72px;
+    }
+  `,
+})
+export class SettingsPage {
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(Auth);
+  private readonly router = inject(Router);
+  protected readonly push = inject(Push);
+  protected readonly errorMessage = errorMessage;
+
+  protected readonly settings = httpResource<Settings>(() => '/api/settings');
+  protected readonly pushOn = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly pushMessage = signal('');
+  protected readonly saveMessage = signal('');
+  protected readonly logoutError = signal('');
+
+  constructor() {
+    if (this.push.supported) this.run(async () => this.pushOn.set(await this.push.isOn()));
+  }
+
+  /** Runs a push action and shows what went wrong, if anything. */
+  private async run(action: () => Promise<void>) {
+    this.busy.set(true);
+    this.pushMessage.set('');
+    try {
+      await action();
+    } catch (error) {
+      this.pushMessage.set(
+        error instanceof HttpErrorResponse
+          ? errorMessage(error)
+          : `This browser couldn't do that: ${(error as Error).message}`,
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected turnOn(publicKey: string) {
+    return this.run(async () => {
+      const allowed = await this.push.turnOn(publicKey);
+      this.pushOn.set(allowed);
+      if (!allowed) {
+        this.pushMessage.set('Notifications are blocked. Allow them in the system settings first.');
+      }
+    });
+  }
+
+  protected turnOff() {
+    return this.run(async () => {
+      await this.push.turnOff();
+      this.pushOn.set(false);
+    });
+  }
+
+  protected test() {
+    return this.run(async () => {
+      const { devices } = await this.push.test();
+      this.pushMessage.set(`Sent to ${devices} ${devices === 1 ? 'device' : 'devices'}.`);
+    });
+  }
+
+  protected save(event: Event, dropThresholdPercent: string) {
+    event.preventDefault();
+    this.saveMessage.set('');
+    this.http.put('/api/settings', { dropThresholdPercent }).subscribe({
+      next: () => this.saveMessage.set('Saved.'),
+      error: (error) => this.saveMessage.set(errorMessage(error)),
+    });
+  }
+
+  protected logout() {
+    this.auth.logout().subscribe({
+      next: () => this.router.navigateByUrl('/login'),
+      error: (error) => this.logoutError.set(errorMessage(error)),
+    });
+  }
+}

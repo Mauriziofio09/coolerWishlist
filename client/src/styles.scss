@@ -150,6 +150,23 @@ label.button {
     calc(32px + env(safe-area-inset-bottom));
 }
 
+.page.narrow {
+  max-width: 640px;
+}
+
+.page > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  margin-bottom: 12px;
+
+  > a {
+    padding: 10px 0;
+    text-decoration: none;
+  }
+}
+
 dialog {
   width: min(480px, 100% - 32px);
   max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));

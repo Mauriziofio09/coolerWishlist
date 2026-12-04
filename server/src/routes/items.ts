@@ -6,7 +6,7 @@ import type { Images } from '../services/images.ts';
 import type { Checker } from '../services/checker.ts';
 import type { ItemInput, Items } from '../services/items.ts';
 
-type FieldErrors = Partial<Record<'url' | 'title' | 'price' | 'currency', string>>;
+type FieldErrors = Partial<Record<'url' | 'title' | 'price' | 'targetPrice' | 'currency', string>>;
 
 /** Checks the edit form. All fields arrive as the text that was typed. */
 function readForm(
@@ -23,8 +23,12 @@ function readForm(
   if (!url) fields.url = 'Enter a full link, starting with https://';
   const title = text('title');
   if (!title) fields.title = 'Enter a title.';
-  const price = text('price') ? parsePrice(text('price')) : null;
-  if (text('price') && price === null) fields.price = "Enter a price like 1'299.95.";
+  const price = (name: 'price' | 'targetPrice') => {
+    const value = text(name) ? parsePrice(text(name)) : null;
+    if (text(name) && value === null) fields[name] = "Enter a price like 1'299.95.";
+    return value;
+  };
+  const prices = { price: price('price'), targetPrice: price('targetPrice') };
   const currency = text('currency') || 'CHF';
   if (!/^[A-Z]{3}$/.test(currency)) fields.currency = 'Choose a currency.';
 
@@ -35,7 +39,7 @@ function readForm(
     title,
     shop,
     currency,
-    price,
+    ...prices,
     note: text('note') || null,
     imagePath: images.exists(text('imagePath')) ? text('imagePath') : null,
     inStock: text('inStock') === 'false' ? false : null,
@@ -101,6 +105,7 @@ export function itemRoutes(items: Items, images: Images, scrape: Scrape, checker
       shop: shopName(finalUrl),
       currency: found?.currency ?? 'CHF',
       price: found?.price ?? null,
+      targetPrice: null,
       note: null,
       imagePath: found?.imageUrl ? await images.saveFromUrl(found.imageUrl) : null,
       inStock: found?.inStock ?? null,

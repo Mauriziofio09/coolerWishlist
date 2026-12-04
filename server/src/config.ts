@@ -1,5 +1,6 @@
 import path from 'node:path';
 import cron from 'node-cron';
+import type { Vapid } from './services/push.ts';
 
 const root = path.join(import.meta.dirname, '../..');
 
@@ -13,6 +14,8 @@ export interface Config {
   playwright: boolean;
   /** Cron expression for the price checks. */
   checkSchedule: string;
+  /** null = push notifications aren't set up. */
+  vapid: Vapid | null;
 }
 
 export function loadConfig(env = process.env): Config {
@@ -26,6 +29,18 @@ export function loadConfig(env = process.env): Config {
   if (!cron.validate(checkSchedule)) {
     throw new Error(`CHECK_SCHEDULE isn't a valid cron expression: ${checkSchedule}`);
   }
+  const vapid = {
+    subject: env.VAPID_SUBJECT ?? '',
+    publicKey: env.VAPID_PUBLIC_KEY ?? '',
+    privateKey: env.VAPID_PRIVATE_KEY ?? '',
+  };
+  const hasKeys = !!(vapid.publicKey || vapid.privateKey);
+  if (
+    hasKeys &&
+    !(vapid.publicKey && vapid.privateKey && /^(https:|mailto:)/.test(vapid.subject))
+  ) {
+    throw new Error('Set all three VAPID variables, or none. See .env.example.');
+  }
   return {
     port: Number(env.PORT || 3090),
     dataDir: env.DATA_DIR || path.join(root, 'data'),
@@ -34,6 +49,7 @@ export function loadConfig(env = process.env): Config {
     sessionSecret,
     cookieSecure: env.COOKIE_SECURE !== 'false',
     checkSchedule,
+    vapid: hasKeys ? vapid : null,
     playwright: env.PLAYWRIGHT === 'true',
   };
 }

@@ -70,7 +70,7 @@ import { ItemImage } from './item-image';
               name="price"
               inputmode="decimal"
               autocomplete="off"
-              [value]="price()"
+              [value]="amount(item().currentPrice)"
               [attr.aria-invalid]="!!fields()['price']"
               aria-describedby="price-error"
             />
@@ -85,6 +85,19 @@ import { ItemImage } from './item-image';
           </div>
         </div>
         <p id="price-error" class="error">{{ fields()['price'] || fields()['currency'] }}</p>
+
+        <label for="targetPrice">Alert me at <span>(optional)</span></label>
+        <input
+          id="targetPrice"
+          name="targetPrice"
+          inputmode="decimal"
+          autocomplete="off"
+          placeholder="Target price"
+          [value]="amount(item().targetPrice)"
+          [attr.aria-invalid]="!!fields()['targetPrice']"
+          aria-describedby="target-error"
+        />
+        <p id="target-error" class="error">{{ fields()['targetPrice'] }}</p>
 
         <label for="url">Link</label>
         <input
@@ -211,10 +224,8 @@ export class ItemForm {
   protected readonly uploading = signal(false);
   protected readonly duplicateId = signal<number | null>(null);
 
-  protected readonly price = computed(() => {
-    const cents = this.item().currentPrice;
-    return cents == null ? '' : formatAmount(cents);
-  });
+  protected readonly amount = (cents: number | null | undefined) =>
+    cents == null ? '' : formatAmount(cents);
   protected readonly currencies = computed(() => [
     ...new Set(['CHF', 'EUR', this.item().currency ?? 'CHF']),
   ]);

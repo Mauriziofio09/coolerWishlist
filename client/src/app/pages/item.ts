@@ -1,18 +1,19 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ItemForm } from '../components/item-form';
 import { ItemImage } from '../components/item-image';
 import { ItemPrice } from '../components/item-price';
 import { PriceHistory } from '../components/price-history';
-import { formatDate, formatDateTime } from '../core/format';
+import { formatDate, formatDateTime, formatPrice } from '../core/format';
 import { errorMessage } from '../core/http';
 import { Item, Items, PriceCheck, STATUS_TEXT } from '../core/items';
+import { Notifications } from '../core/notifications';
 
 @Component({
   selector: 'app-item',
   imports: [RouterLink, ItemForm, ItemImage, ItemPrice, PriceHistory],
-  host: { class: 'page' },
+  host: { class: 'page', '(document:visibilitychange)': 'refresh()' },
   template: `
     <header>
       <a routerLink="/">‹ Wishlist</a>
@@ -28,6 +29,9 @@ import { Item, Items, PriceCheck, STATUS_TEXT } from '../core/items';
           <p class="muted">{{ item.shop }}</p>
           <h1>{{ item.title }}</h1>
           <app-item-price [item]="item" />
+          @if (item.targetPrice !== null) {
+            <p class="muted">Alert at {{ formatPrice(item.targetPrice, item.currency) }}</p>
+          }
           @if (item.note) {
             <p class="note">{{ item.note }}</p>
           }
@@ -86,19 +90,6 @@ import { Item, Items, PriceCheck, STATUS_TEXT } from '../core/items';
     </dialog>
   `,
   styles: `
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      min-height: 48px;
-      margin-bottom: 12px;
-
-      a {
-        padding: 10px 0;
-        text-decoration: none;
-      }
-    }
-
     main {
       display: grid;
       gap: 24px;
@@ -158,6 +149,7 @@ export class ItemPage {
   protected readonly errorMessage = errorMessage;
   protected readonly formatDate = formatDate;
   protected readonly formatDateTime = formatDateTime;
+  protected readonly formatPrice = formatPrice;
   protected readonly STATUS_TEXT = STATUS_TEXT;
 
   /** From the route. */
@@ -182,6 +174,24 @@ export class ItemPage {
   protected readonly checking = signal(false);
   protected readonly checkError = signal('');
   protected readonly error = signal('');
+
+  constructor() {
+    // Opening an item marks its notifications as read.
+    const notifications = inject(Notifications);
+    effect(() => {
+      const id = Number(this.id());
+      if (notifications.unread().some((entry) => entry.itemId === id)) {
+        notifications.markRead(id).subscribe();
+      }
+    });
+  }
+
+  /** The installed app stays open in the background, so it catches up when it's shown again. */
+  protected refresh() {
+    if (document.hidden || this.editing()) return;
+    this.loaded.reload();
+    this.checks.reload();
+  }
 
   protected show(item: Item) {
     this.loaded.set(item);

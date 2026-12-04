@@ -1,4 +1,5 @@
 import { ScrapeError, type Product, type Scrape } from '../scraper/index.ts';
+import type { Alert } from './alerts.ts';
 import type { CheckResult, Item, Items } from './items.ts';
 
 const randomDelay = () =>
@@ -20,7 +21,12 @@ function judge(item: Item, { price, currency, inStock }: Product): CheckResult {
   return { status: 'ok', price, inStock, error: null };
 }
 
-export function createChecker(items: Items, scrape: Scrape, pause = randomDelay) {
+export function createChecker(
+  items: Items,
+  scrape: Scrape,
+  onAlert: (alert: Alert, item: Item) => unknown,
+  pause = randomDelay,
+) {
   let queue: Promise<unknown> = Promise.resolve();
   let progress = { done: 0, total: 0 };
 
@@ -36,7 +42,10 @@ export function createChecker(items: Items, scrape: Scrape, pause = randomDelay)
       },
     );
     // It may have been deleted or given another link in the meantime.
-    if (items.get(id)?.url === item.url) items.recordCheck(id, item.currency, result);
+    if (items.get(id)?.url === item.url) {
+      const alert = items.recordCheck(id, item.currency, result);
+      if (alert) onAlert(alert, item);
+    }
     return items.get(id);
   }
 

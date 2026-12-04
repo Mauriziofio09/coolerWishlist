@@ -7,7 +7,7 @@ import { after, beforeEach, test } from 'node:test';
 import { createApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
 import { openDb } from '../db.ts';
-import { ScrapeError, type Scrape } from '../scraper/index.ts';
+import { RefusedError, type Scrape } from '../scraper/index.ts';
 import { createServices } from '../services/index.ts';
 
 const db = openDb(':memory:');
@@ -146,11 +146,12 @@ test('missing details come back as a draft for the form, and nothing is saved', 
 
 test('a shop that refuses still gives a draft, with the reason', async () => {
   scrape = async () => {
-    throw new ScrapeError('The shop refused the request (error 403).');
+    throw new RefusedError('The shop refused the request (error 403).');
   };
   const { status, json } = await api('POST', '/items/from-link', { url: lamp.url });
   assert.equal(status, 200);
-  assert.match(json.message, /refused/);
+  assert.match(json.message, /refused.*bookmark button/);
+  assert.equal(json.draft.url, 'https://www.galaxus.ch/lamp-1');
   assert.equal(json.draft.shop, 'Galaxus');
 });
 

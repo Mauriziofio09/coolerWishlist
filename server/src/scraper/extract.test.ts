@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { extractProduct } from './extract.ts';
+import { readPage, RefusedError } from './index.ts';
 
 const fixture = (name: string, url: string) =>
   extractProduct({
@@ -95,4 +96,10 @@ test('a price of 0 is a placeholder', () => {
 test('reads price ranges', () => {
   const offers = { '@type': 'AggregateOffer', lowPrice: 49.9, priceCurrency: 'CHF' };
   assert.equal(inline(jsonLd({ '@type': 'Product', name: 'x', offers })).price, 4990);
+});
+
+test('a redirect to a captcha counts as refused', () => {
+  // What Digitec does.
+  const page = { html: '<html></html>', url: 'https://www.digitec.ch/captcha' };
+  assert.throws(() => readPage(page), RefusedError);
 });

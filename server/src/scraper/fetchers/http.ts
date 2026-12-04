@@ -1,5 +1,5 @@
 import { Agent, buildConnector, fetch } from 'undici';
-import { ScrapeError } from '../types.ts';
+import { RefusedError, ScrapeError } from '../types.ts';
 import { checkHost, publicLookup } from './guard.ts';
 
 const USER_AGENT =
@@ -23,7 +23,7 @@ const dispatcher = new Agent({
 export function checkStatus(status: number) {
   if (status === 404 || status === 410) throw new ScrapeError("This page doesn't exist anymore.");
   if ([401, 403, 429, 503].includes(status)) {
-    throw new ScrapeError(`The shop refused the request (error ${status}).`);
+    throw new RefusedError(`The shop refused the request (error ${status}).`);
   }
   if (status >= 400) throw new ScrapeError(`The shop answered with error ${status}.`);
 }

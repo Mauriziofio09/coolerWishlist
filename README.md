@@ -29,7 +29,7 @@ requests in December 2026, from a home connection in Switzerland:
 | Apple (CH) | yes | Doesn't say if something is in stock. |
 | Brack | yes | From the Hetzner server, it drops the connection. |
 | Amazon.de | yes | Prices in EUR. No price if Amazon itself shows no main offer. |
-| Galaxus, Digitec | no | Refuse the request (error 403). |
+| Galaxus, Digitec | no | Refuse the request (error 403) or ask for a captcha. |
 | Interdiscount | no | Refuses the request (error 403). |
 | Zalando | no | Refuses the request (error 403). |
 

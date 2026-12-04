@@ -1,11 +1,19 @@
 import { extractProduct, findShop } from './extract.ts';
 import { fetchWithBrowser } from './fetchers/browser.ts';
 import { download } from './fetchers/http.ts';
-import type { Product } from './types.ts';
+import { RefusedError, type Page, type Product } from './types.ts';
 
-export { ScrapeError, type Product } from './types.ts';
+export { RefusedError, ScrapeError, type Product } from './types.ts';
 export type ScrapeResult = Product & { url: string };
 export type Scrape = (url: string) => Promise<ScrapeResult>;
+
+/** Some shops redirect to a captcha and still answer with "200 OK". */
+export function readPage(page: Page): ScrapeResult {
+  if (/captcha/i.test(new URL(page.url).pathname)) {
+    throw new RefusedError('The shop asked for a captcha instead of showing the page.');
+  }
+  return { ...extractProduct(page), url: page.url };
+}
 
 async function scrapeWithHttp(url: string): Promise<ScrapeResult> {
   const { body, url: finalUrl } = await download(url, {
@@ -13,12 +21,11 @@ async function scrapeWithHttp(url: string): Promise<ScrapeResult> {
     maxBytes: 8_000_000,
     cookies: findShop(url)?.cookies,
   });
-  return { ...extractProduct({ html: body.toString(), url: finalUrl }), url: finalUrl };
+  return readPage({ html: body.toString(), url: finalUrl });
 }
 
 async function scrapeWithBrowser(url: string): Promise<ScrapeResult> {
-  const page = await fetchWithBrowser(url, findShop(url)?.cookies);
-  return { ...extractProduct(page), url: page.url };
+  return readPage(await fetchWithBrowser(url, findShop(url)?.cookies));
 }
 
 /** Plain requests first. The browser is only used if it's enabled and no price was found. */

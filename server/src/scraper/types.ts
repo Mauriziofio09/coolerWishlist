@@ -24,3 +24,6 @@ export interface Shop {
 
 /** An expected problem. The message is shown to the user. */
 export class ScrapeError extends Error {}
+
+/** The shop doesn't let automatic requests in. The bookmark button still works there. */
+export class RefusedError extends ScrapeError {}

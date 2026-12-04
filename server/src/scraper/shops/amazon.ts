@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
 import { parsePrice } from '../price.ts';
-import { ScrapeError, type Shop } from '../types.ts';
+import { RefusedError, type Shop } from '../types.ts';
 
 export const amazon: Shop = {
   matches: (url) => /(^|\.)amazon\.de$/.test(url.hostname),
@@ -11,7 +11,7 @@ export const amazon: Shop = {
   parse(html) {
     const $ = load(html);
     if ($('form[action*="validateCaptcha"]').length) {
-      throw new ScrapeError('Amazon asked for a captcha instead of showing the page.');
+      throw new RefusedError('Amazon asked for a captcha instead of showing the page.');
     }
     // Only the main offer. Other prices on the page belong to other products.
     const price = $('#corePrice_feature_div .a-offscreen').first().text();

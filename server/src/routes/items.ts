@@ -2,7 +2,13 @@ import { Router, type Request, type Response } from 'express';
 import { extractProduct } from '../scraper/extract.ts';
 import { formatPrice, parsePrice } from '../scraper/price.ts';
 import { cleanUrl, shopName } from '../scraper/url.ts';
-import { ScrapeError, type Product, type Scrape, type ScrapeResult } from '../scraper/index.ts';
+import {
+  RefusedError,
+  ScrapeError,
+  type Product,
+  type Scrape,
+  type ScrapeResult,
+} from '../scraper/index.ts';
 import type { Images } from '../services/images.ts';
 import type { Checker } from '../services/checker.ts';
 import type { ItemInput, Items } from '../services/items.ts';
@@ -118,11 +124,13 @@ export function itemRoutes(items: Items, images: Images, scrape: Scrape, checker
       found = await scrape(url);
     } catch (error) {
       if (!(error instanceof ScrapeError)) throw error;
-      message = `${error.message} Please fill in the details yourself.`;
+      const bookmark = 'Open the product page and use the bookmark button (see Settings), or fill';
+      const advice = error instanceof RefusedError ? bookmark : 'Please fill';
+      message = `${error.message} ${advice} in the details yourself.`;
     }
 
     // Short links only show their real address after the redirect.
-    const finalUrl = (found && cleanUrl(found.url)) || url;
+    const finalUrl = (found?.title && cleanUrl(found.url)) || url;
     if (isDuplicate(finalUrl, res)) return;
     const { input, missing, complete } = await prepare(finalUrl, found);
     if (isDuplicate(finalUrl, res)) return; // added in another tab in the meantime

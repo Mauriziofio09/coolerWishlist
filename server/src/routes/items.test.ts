@@ -8,6 +8,8 @@ import { createApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
 import { openDb } from '../db.ts';
 import { ScrapeError, type Scrape } from '../scraper/index.ts';
+import { createChecker } from '../services/checker.ts';
+import { createItems } from '../services/items.ts';
 
 const db = openDb(':memory:');
 const config = loadConfig({
@@ -22,7 +24,8 @@ const web = {
   scrape: (url: string) => scrape(url),
   download: async (url: string) => ({ body: JPEG, url }),
 };
-const server = createApp(config, db, web).listen(0);
+const checker = createChecker(createItems(db), web.scrape, async () => {});
+const server = createApp(config, db, web, checker).listen(0);
 await new Promise((resolve) => server.once('listening', resolve));
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 let cookie = '';
@@ -173,4 +176,18 @@ test('only accepts real images, and only its own file names', async () => {
   assert.equal(good.json.imagePath, imagePath);
   const bad = await api('PUT', `/items/${good.json.id}`, { ...lamp, imagePath: '../wishlist.db' });
   assert.equal(bad.json.imagePath, null);
+});
+
+test('"Check now" updates the price and adds to the history', async () => {
+  const { id } = (await api('POST', '/items', lamp)).json;
+  scrape = async (url) => ({ ...found, url });
+  const { json } = await api('POST', `/items/${id}/check`);
+  assert.equal(json.currentPrice, 12990);
+  assert.equal(json.firstPrice, 129995);
+  const history = (await api('GET', `/items/${id}/checks`)).json;
+  assert.deepEqual(
+    history.map((c: { status: string }) => c.status),
+    ['manual', 'ok'],
+  );
+  assert.equal((await api('POST', '/items/999/check')).status, 404);
 });

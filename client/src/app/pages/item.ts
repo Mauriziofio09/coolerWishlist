@@ -1,16 +1,17 @@
-import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ItemForm } from '../components/item-form';
 import { ItemImage } from '../components/item-image';
 import { ItemPrice } from '../components/item-price';
+import { PriceHistory } from '../components/price-history';
+import { formatDate, formatDateTime } from '../core/format';
 import { errorMessage } from '../core/http';
-import { Item, Items } from '../core/items';
+import { Item, Items, PriceCheck, STATUS_TEXT } from '../core/items';
 
 @Component({
   selector: 'app-item',
-  imports: [DatePipe, RouterLink, ItemForm, ItemImage, ItemPrice],
+  imports: [RouterLink, ItemForm, ItemImage, ItemPrice, PriceHistory],
   host: { class: 'page' },
   template: `
     <header>
@@ -24,28 +25,49 @@ import { Item, Items } from '../core/items';
       <main>
         <app-item-image [path]="item.imagePath" />
         <div>
-          <p class="muted">
-            {{ item.shop }}{{ item.status === 'out_of_stock' ? ' · Out of stock' : '' }}
-          </p>
+          <p class="muted">{{ item.shop }}</p>
           <h1>{{ item.title }}</h1>
           <app-item-price [item]="item" />
           @if (item.note) {
             <p class="note">{{ item.note }}</p>
           }
-          <a class="button" [href]="item.url" target="_blank" rel="noopener">
-            Open at {{ item.shop }}
-          </a>
-          <p class="muted">Added {{ item.createdAt | date: 'd MMMM y' : 'Europe/Zurich' }}</p>
+          <div class="buttons">
+            <a class="button" [href]="item.url" target="_blank" rel="noopener">
+              Open at {{ item.shop }}
+            </a>
+            <button class="secondary" [disabled]="checking()" (click)="check()">
+              {{ checking() ? 'Checking…' : 'Check now' }}
+            </button>
+          </div>
+          <p role="status">
+            @if (checkError()) {
+              <span class="error">{{ checkError() }}</span>
+            } @else if (item.status !== 'ok') {
+              {{ STATUS_TEXT[item.status] }}
+              @if (lastError(); as reason) {
+                <span class="muted"><br />{{ reason }}</span>
+              }
+            }
+          </p>
+          <p class="muted">
+            Added {{ formatDate(item.createdAt) }}
+            @if (item.lastCheckedAt) {
+              <br />Last checked {{ formatDateTime(item.lastCheckedAt) }}
+            }
+          </p>
           <button class="plain danger" (click)="error.set(''); confirm.showModal()">
             Delete item
           </button>
         </div>
+        @if (checks.hasValue()) {
+          <app-price-history [checks]="checks.value()" [currency]="item.currency" />
+        }
       </main>
 
       @if (editing()) {
         <app-item-form
           [draft]="{ draft: item }"
-          (saved)="loaded.set($event)"
+          (saved)="show($event)"
           (closed)="editing.set(false)"
         />
       }
@@ -104,18 +126,22 @@ import { Item, Items } from '../core/items';
       font-size: 1.25rem;
     }
 
-    .muted {
-      color: var(--text-muted);
-      font-size: 0.9rem;
-    }
-
     .note {
       white-space: pre-line;
       overflow-wrap: anywhere;
     }
 
-    .button {
-      margin: 10px 0;
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 10px 0 0;
+    }
+
+    app-price-history {
+      grid-column: 1 / -1;
+      min-width: 0;
+      margin-top: 8px;
     }
 
     .actions {
@@ -130,10 +156,15 @@ export class ItemPage {
   private readonly items = inject(Items);
   private readonly router = inject(Router);
   protected readonly errorMessage = errorMessage;
+  protected readonly formatDate = formatDate;
+  protected readonly formatDateTime = formatDateTime;
+  protected readonly STATUS_TEXT = STATUS_TEXT;
 
   /** From the route. */
   readonly id = input.required<string>();
   protected readonly loaded = httpResource<Item>(() => `/api/items/${this.id()}`);
+
+  protected readonly checks = httpResource<PriceCheck[]>(() => `/api/items/${this.id()}/checks`);
 
   /** Shows what the list already knows while the item is loading. */
   protected readonly item = computed(() => {
@@ -143,8 +174,34 @@ export class ItemPage {
     return list.value().find((item) => item.id === Number(this.id()));
   });
 
+  protected readonly lastError = computed(() =>
+    this.checks.hasValue() ? this.checks.value().at(-1)?.error : null,
+  );
+
   protected readonly editing = signal(false);
+  protected readonly checking = signal(false);
+  protected readonly checkError = signal('');
   protected readonly error = signal('');
+
+  protected show(item: Item) {
+    this.loaded.set(item);
+    this.checks.reload();
+  }
+
+  protected check() {
+    this.checking.set(true);
+    this.checkError.set('');
+    this.items.checkPrice(Number(this.id())).subscribe({
+      next: (item) => {
+        this.checking.set(false);
+        this.show(item);
+      },
+      error: (error) => {
+        this.checking.set(false);
+        this.checkError.set(errorMessage(error));
+      },
+    });
+  }
 
   protected remove() {
     this.items.remove(Number(this.id())).subscribe({

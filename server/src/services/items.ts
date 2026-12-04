@@ -29,6 +29,22 @@ export interface Item {
   createdAt: string;
 }
 
+export interface CheckResult {
+  status: 'ok' | 'out_of_stock' | 'check_failed';
+  price: number | null;
+  inStock: boolean | null;
+  error: string | null;
+}
+
+/** One entry of the price history. Failed checks have no price. */
+export interface PriceCheck {
+  price: number | null;
+  currency: string | null;
+  status: CheckResult['status'] | 'manual';
+  error: string | null;
+  checkedAt: string;
+}
+
 const SELECT = `
   SELECT id, url, title, shop, image_path AS imagePath, currency, current_price AS currentPrice,
     (SELECT price FROM price_checks
@@ -74,6 +90,28 @@ export function createItems(db: Db) {
     }
   }
 
+  const recordCheck = db.transaction((id: number, currency: string, result: CheckResult) => {
+    const { status, price, inStock, error } = result;
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO price_checks (item_id, price, currency, in_stock, status, error, checked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, price, currency, inStock === null ? null : Number(inStock), status, error, now);
+    // Without a new price, the last known one stays.
+    db.prepare(
+      `UPDATE items SET status = ?, last_checked_at = ?, current_price = coalesce(?, current_price)
+       WHERE id = ?`,
+    ).run(status, now, price, id);
+  });
+
+  const checks = (id: number) =>
+    db
+      .prepare<[number], PriceCheck>(
+        `SELECT price, currency, status, error, checked_at AS checkedAt FROM price_checks
+         WHERE item_id = ? ORDER BY checked_at, id`,
+      )
+      .all(id);
+
   /** `source` tells whether the price was typed or read from the page. */
   const create = db.transaction((input: ItemInput, source: 'manual' | 'page'): Item => {
     const now = new Date().toISOString();
@@ -82,31 +120,20 @@ export function createItems(db: Db) {
       .prepare(
         `INSERT INTO items
            (url, canonical_url, title, shop, currency, current_price, note, image_path, status,
-            last_checked_at, created_at, updated_at)
+            created_at, updated_at)
          VALUES (@url, @canonicalUrl, @title, @shop, @currency, @price, @note, @imagePath, @status,
-            @checkedAt, @now, @now)`,
+            @now, @now)`,
       )
       .run({
         ...input,
         inStock: null, // not a column
         canonicalUrl: canonicalUrl(input.url),
         status,
-        checkedAt: source === 'page' ? now : null,
         now,
       });
     const id = Number(lastInsertRowid);
     if (source === 'page') {
-      db.prepare(
-        `INSERT INTO price_checks (item_id, price, currency, in_stock, status, checked_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        input.price,
-        input.currency,
-        input.inStock === null ? null : Number(input.inStock),
-        status,
-        now,
-      );
+      recordCheck(id, input.currency, { ...input, status, error: null });
     } else if (input.price !== null) {
       recordManualPrice(id, input.price, input.currency, now);
     }
@@ -129,5 +156,7 @@ export function createItems(db: Db) {
 
   const remove = (id: number) => db.prepare('DELETE FROM items WHERE id = ?').run(id).changes > 0;
 
-  return { get, list, findByUrl, create, update, remove };
+  return { get, list, findByUrl, create, update, remove, recordCheck, checks };
 }
+
+export type Items = ReturnType<typeof createItems>;

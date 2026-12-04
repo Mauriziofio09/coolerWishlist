@@ -1,12 +1,12 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ItemForm } from '../components/item-form';
 import { ItemImage } from '../components/item-image';
 import { ItemPrice } from '../components/item-price';
 import { Auth } from '../core/auth';
 import { errorMessage } from '../core/http';
-import { Draft, Items } from '../core/items';
+import { Draft, Items, STATUS_TEXT } from '../core/items';
 
 @Component({
   selector: 'app-list',
@@ -15,6 +15,13 @@ import { Draft, Items } from '../core/items';
   template: `
     <header>
       <h1>Wishlist</h1>
+      @if (progress(); as progress) {
+        <span class="muted" role="status">
+          Checking {{ progress.done + 1 }} of {{ progress.total }}…
+        </span>
+      } @else if (list.hasValue() && list.value().length) {
+        <button class="plain" (click)="checkAll()">Check prices</button>
+      }
       <button class="plain" (click)="logout()">Log out</button>
     </header>
 
@@ -44,7 +51,9 @@ import { Draft, Items } from '../core/items';
               <a [routerLink]="['/items', item.id]">
                 <app-item-image [path]="item.imagePath" />
                 <h2>{{ item.title }}</h2>
-                <p>{{ item.shop }}{{ item.status === 'out_of_stock' ? ' · Out of stock' : '' }}</p>
+                <p>
+                  {{ item.shop }}{{ item.status === 'ok' ? '' : ' · ' + STATUS_TEXT[item.status] }}
+                </p>
                 <app-item-price [item]="item" />
               </a>
             </li>
@@ -68,7 +77,11 @@ import { Draft, Items } from '../core/items';
     header {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 18px;
+    }
+
+    h1 {
+      flex: 1;
     }
 
     form {
@@ -140,6 +153,14 @@ export class ListPage {
   private readonly items = inject(Items);
   protected readonly list = this.items.list;
   protected readonly errorMessage = errorMessage;
+  protected readonly STATUS_TEXT = STATUS_TEXT;
+
+  private readonly checks = httpResource<{ done: number; total: number }>(() => '/api/checks');
+  /** Of the price check that's running, if any. */
+  protected readonly progress = computed(() => {
+    const progress = this.checks.hasValue() ? this.checks.value() : null;
+    return progress?.total ? progress : null;
+  });
 
   /** The content of the "Add" form, while it's open. */
   protected readonly draft = signal<Draft | null>(null);
@@ -148,7 +169,14 @@ export class ListPage {
   protected readonly duplicateId = signal<number | null>(null);
 
   constructor() {
-    this.list.reload(); // does nothing if it's already loading
+    // Refreshes the list at the start, while prices are being checked, and once at the end.
+    effect((onCleanup) => {
+      const running = this.progress();
+      untracked(() => this.list.reload());
+      if (!running) return;
+      const timer = setTimeout(() => this.checks.reload(), 3000);
+      onCleanup(() => clearTimeout(timer));
+    });
   }
 
   protected add(event: Event, link: HTMLInputElement) {
@@ -168,6 +196,13 @@ export class ListPage {
         this.error.set(errorMessage(error));
         this.duplicateId.set(error.error?.itemId ?? null);
       },
+    });
+  }
+
+  protected checkAll() {
+    this.items.checkAllPrices().subscribe({
+      next: () => this.checks.reload(),
+      error: (error) => this.error.set(errorMessage(error)),
     });
   }
 

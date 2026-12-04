@@ -1,10 +1,10 @@
 import { Router, type Request, type Response } from 'express';
-import type { Db } from '../db.ts';
 import { parsePrice } from '../scraper/price.ts';
 import { cleanUrl, shopName } from '../scraper/url.ts';
 import { ScrapeError, type Scrape, type ScrapeResult } from '../scraper/index.ts';
 import type { Images } from '../services/images.ts';
-import { createItems, type ItemInput } from '../services/items.ts';
+import type { Checker } from '../services/checker.ts';
+import type { ItemInput, Items } from '../services/items.ts';
 
 type FieldErrors = Partial<Record<'url' | 'title' | 'price' | 'currency', string>>;
 
@@ -42,8 +42,7 @@ function readForm(
   };
 }
 
-export function itemRoutes(db: Db, images: Images, scrape: Scrape) {
-  const items = createItems(db);
+export function itemRoutes(items: Items, images: Images, scrape: Scrape, checker: Checker) {
   const router = Router();
 
   function isDuplicate(url: string, res: Response, ownId?: number): boolean {
@@ -124,6 +123,16 @@ export function itemRoutes(db: Db, images: Images, scrape: Scrape) {
 
   router.get('/:id', (req, res) => {
     const item = items.get(Number(req.params.id));
+    if (item) res.json(item);
+    else notFound(res);
+  });
+
+  router.get('/:id/checks', (req, res) => {
+    res.json(items.checks(Number(req.params.id)));
+  });
+
+  router.post('/:id/check', async (req, res) => {
+    const item = await checker.checkOne(Number(req.params.id));
     if (item) res.json(item);
     else notFound(res);
   });

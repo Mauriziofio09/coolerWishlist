@@ -8,6 +8,8 @@ import type { Server } from 'node:http';
 import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { openDb } from './db.ts';
+import { createChecker } from './services/checker.ts';
+import { createItems } from './services/items.ts';
 
 const config = loadConfig({
   DATA_DIR: mkdtempSync(path.join(tmpdir(), 'wishlist-')),
@@ -15,11 +17,17 @@ const config = loadConfig({
   SESSION_SECRET: 'x'.repeat(32),
 });
 const db = openDb(':memory:');
+// These tests never reach the internet.
+const offline = async () => {
+  throw new Error('offline');
+};
+const web = { scrape: offline, download: offline };
+const checker = createChecker(createItems(db), offline);
 let server: Server;
 let base: string;
 
 async function start(overrides = {}) {
-  server = createApp({ ...config, ...overrides }, db).listen(0);
+  server = createApp({ ...config, ...overrides }, db, web, checker).listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
 }

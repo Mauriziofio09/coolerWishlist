@@ -14,6 +14,7 @@ Copy `.env.example` to `.env` and fill it in.
 | `SESSION_SECRET` | yes | Signs the login cookie. Generate with `openssl rand -hex 32`. |
 | `COOKIE_SECURE` | no | `true` (default) needs HTTPS. Use `false` for `http://localhost`. |
 | `HOST_PORT` | no | Docker only: port on the server for the reverse proxy. Default `3090`. |
+| `CHECK_SCHEDULE` | no | When to check all prices, as a cron expression in Zurich time. Default `0 */6 * * *` (every 6 hours). |
 | `PLAYWRIGHT` | no | `true` also tries a headless browser, see [Shops](#shops). Default `false`. |
 
 ## Shops

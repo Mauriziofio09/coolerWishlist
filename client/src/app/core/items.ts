@@ -18,6 +18,21 @@ export interface Item {
   createdAt: string;
 }
 
+/** One entry of the price history. Failed checks have no price. */
+export interface PriceCheck {
+  price: number | null;
+  currency: string | null;
+  status: Item['status'] | 'manual';
+  error: string | null;
+  checkedAt: string;
+}
+
+export const STATUS_TEXT: Record<Item['status'], string> = {
+  ok: '',
+  out_of_stock: 'Out of stock',
+  check_failed: "Couldn't check price",
+};
+
 /** What to show in the form. */
 export interface Draft {
   draft: Partial<Item> & { inStock?: boolean | null };
@@ -45,6 +60,14 @@ export class Items {
     return this.http
       .post<{ item: Item } | Draft>('/api/items/from-link', { url })
       .pipe(tap((result) => 'item' in result && this.list.reload()));
+  }
+
+  checkPrice(id: number) {
+    return this.http.post<Item>(`/api/items/${id}/check`, null).pipe(tap(() => this.list.reload()));
+  }
+
+  checkAllPrices() {
+    return this.http.post('/api/checks', null);
   }
 
   uploadImage(file: File) {

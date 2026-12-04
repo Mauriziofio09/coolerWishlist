@@ -4,9 +4,11 @@ import { createAuth } from './auth.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { itemRoutes } from './routes/items.ts';
-import { download } from './scraper/fetchers/http.ts';
-import { createScraper } from './scraper/index.ts';
+import type { download } from './scraper/fetchers/http.ts';
+import type { Scrape } from './scraper/index.ts';
+import type { Checker } from './services/checker.ts';
 import { createImages, MAX_IMAGE_BYTES } from './services/images.ts';
+import { createItems } from './services/items.ts';
 
 /**
  * Other apps on sibling subdomains count as "same-site", so SameSite=Strict doesn't
@@ -25,12 +27,13 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   res.status(status).json({ message: status === 500 ? 'Something went wrong.' : err.message });
 };
 
-/** `web` is everything that reaches the internet, so tests can replace it. */
-export function createApp(
-  config: Config,
-  db: Db,
-  web = { scrape: createScraper(config), download },
-) {
+/** Everything that reaches the internet, so tests can replace it. */
+export interface Web {
+  scrape: Scrape;
+  download: typeof download;
+}
+
+export function createApp(config: Config, db: Db, web: Web, checker: Checker) {
   const app = express();
   const auth = createAuth(config);
   const images = createImages(db, config.dataDir, web.download);
@@ -59,7 +62,12 @@ export function createApp(
   api.use(auth.requireSession);
   api.get('/session', (_req, res) => res.sendStatus(204));
   api.post('/logout', auth.logout);
-  api.use('/items', itemRoutes(db, images, web.scrape));
+  api.use('/items', itemRoutes(createItems(db), images, web.scrape, checker));
+  api.get('/checks', (_req, res) => res.json(checker.progress()));
+  api.post('/checks', (_req, res) => {
+    void checker.checkAll();
+    res.status(202).json(checker.progress());
+  });
   api.post('/images', express.raw({ type: '*/*', limit: MAX_IMAGE_BYTES }), (req, res) => {
     const name = Buffer.isBuffer(req.body) ? images.save(req.body) : null;
     if (name) res.status(201).json({ imagePath: name });
